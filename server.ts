@@ -124,6 +124,12 @@ import {
   isPreviewClipRequest,
 } from './src/server/previewAudioCache.ts';
 import {
+  AUDIO_CACHE_CATEGORIES, audioCacheCategory, isRemoteCacheableClip,
+  isServableRemoteClipMeta, remoteClipKey, remoteClipMetaKey,
+  supabaseAudioStorageFromEnv, UNCONFIGURED_AUDIO_STORAGE_SNAPSHOT,
+  type RemoteClipMeta,
+} from './src/server/supabaseAudioStorage.ts';
+import {
   buildStudioPreflightStatus,
   clampConcurrency,
   decideStudioProviderOrder,
@@ -2611,6 +2617,32 @@ const previewClipCache = new PreviewClipCache(
   path.join(CACHE_DIR, 'preview-clips'),
   STUDIO_MASTERING_VERSION,
 );
+// Supabase Storage audio cache (private bucket, server secret key):
+// generated-once clips + listening sections survive Render ephemeral
+// disk. Null when SUPABASE_SECRET_KEY/SERVICE_ROLE_KEY is absent or
+// SUPABASE_AUDIO_CACHE=0 — then behaviour is local-disk only, exactly
+// as before. Cache-on-first-play for lexical/partner/Barnaby/question
+// clips; no eager prewarm of thousands of vocab clips.
+const audioStorage = supabaseAudioStorageFromEnv();
+if (audioStorage) {
+  void audioStorage.ensureBucket().then((ok) => {
+    console.info(`[AudioStorage] supabase bucket=${audioStorage.bucket} ready=${ok}`);
+  });
+}
+let audioStorageCategoryCache: { at: number; counts: Record<string, number> } | null = null;
+async function audioStorageCategoryCounts(): Promise<Record<string, number>> {
+  if (!audioStorage) return {};
+  if (audioStorageCategoryCache && Date.now() - audioStorageCategoryCache.at < 60_000) {
+    return audioStorageCategoryCache.counts;
+  }
+  const counts: Record<string, number> = {};
+  await Promise.all(AUDIO_CACHE_CATEGORIES.map(async (category) => {
+    const names = await audioStorage.list(`clips/${category}`);
+    if (names) counts[category] = names.filter((n) => n.endsWith('.meta.json')).length;
+  }));
+  audioStorageCategoryCache = { at: Date.now(), counts };
+  return counts;
+}
 const STUDIO_VOICE_FILTER_CHAIN =
   'highpass=f=65,equalizer=f=3000:t=q:w=1.4:g=0.7,loudnorm=I=-16:TP=-1.5:LRA=11:linear=false,afade=t=in:st=0:d=0.012,adelay=45|45,apad=pad_dur=0.11';
 const STUDIO_DEEP_ELDER_FILTER_CHAIN =
@@ -3823,7 +3855,7 @@ export interface GeneratedAudioArtifact {
   fallbackStatus: ServerTtsFallbackStatus;
   failureCategory: 'none' | 'network_error' | 'provider_unavailable' | 'unsupported_voice' | 'timeout';
   deliveryProfile: string;
-  cacheStatus: 'HIT-MEMORY' | 'HIT-DISK' | 'MISS' | 'MISS-EPHEMERAL';
+  cacheStatus: 'HIT-MEMORY' | 'HIT-DISK' | 'HIT-REMOTE' | 'MISS' | 'MISS-EPHEMERAL';
   audioSha256: string;
   estimatedDurationMs: number;
   /** VOICE WAVE2 truth fields, surfaced as response headers/body. */
@@ -3854,6 +3886,10 @@ export async function getOrGenerateAudio(
     fastVoicePath?: boolean;
     synthesisPriority?: 'ondemand' | 'prewarm';
     previewClip?: boolean;
+    /** Repeatable-content category for the remote audio cache
+     *  (vocab/idiom/phrase/collocation/spelling/grammar/model/
+     *  partner/barnaby/question/...); profile-derived when absent. */
+    audioCategory?: string;
     /** False refuses degraded Translate outright (one-liners). When
      *  unset, preview/partner/Barnaby/sample paths refuse by policy. */
     allowDegraded?: boolean;
@@ -3924,7 +3960,7 @@ export async function getOrGenerateAudio(
 
   const computeMeta = (
     buf: Buffer,
-    cacheStatus: 'HIT-MEMORY' | 'HIT-DISK' | 'MISS' | 'MISS-EPHEMERAL',
+    cacheStatus: 'HIT-MEMORY' | 'HIT-DISK' | 'HIT-REMOTE' | 'MISS' | 'MISS-EPHEMERAL',
     providerUsed: ServerTtsProviderId,
     actualVoiceId: string,
     fallbackStatus: ServerTtsFallbackStatus = 'primary',
@@ -4134,6 +4170,58 @@ export async function getOrGenerateAudio(
     }
   }
 
+  // 2b. Supabase Storage read-through: a clip generated once on any
+  // instance (vocab/idiom/phrase/partner/Barnaby/question/sample...)
+  // serves after a redeploy with zero synthesis. Clean providers
+  // only — a degraded or legacy-mastering remote object never
+  // replays as studio audio (isServableRemoteClipMeta).
+  const remoteCategory = audioCacheCategory(profileKey, cacheContext?.audioCategory);
+  const remoteCacheable = Boolean(audioStorage) && isRemoteCacheableClip({
+    deliveryProfile: profileKey,
+    contentVersion: cacheContext?.contentVersion,
+    textLength: cleanText.length,
+  });
+  if (audioStorage && remoteCacheable) {
+    const [remoteMetaRaw, remoteBuffer] = await Promise.all([
+      audioStorage.get(remoteClipMetaKey(remoteCategory, hash)),
+      audioStorage.get(remoteClipKey(remoteCategory, hash)),
+    ]);
+    if (remoteMetaRaw && remoteBuffer && remoteBuffer.length > 256) {
+      let remoteMeta: RemoteClipMeta | null = null;
+      try { remoteMeta = JSON.parse(remoteMetaRaw.toString('utf8')) as RemoteClipMeta; } catch { remoteMeta = null; }
+      if (isServableRemoteClipMeta(remoteMeta, STUDIO_MASTERING_VERSION)) {
+        setAudioMemoryCache(hash, {
+          buffer: remoteBuffer,
+          mimeType: 'audio/mpeg',
+          providerUsed: remoteMeta.providerUsed as ServerTtsProviderId,
+          actualVoiceId: ensureSignatureInVoiceId(remoteMeta.actualVoiceId),
+          fallbackStatus: normalizeVoiceFallbackStatus(
+            remoteMeta.providerUsed as ServerTtsProviderId,
+            remoteMeta.fallbackStatus as ServerTtsFallbackStatus),
+          failureCategory: (remoteMeta.failureCategory || 'none') as
+            'none' | 'network_error' | 'provider_unavailable' | 'unsupported_voice' | 'timeout',
+          vocalCalibrationVersion: STUDIO_MASTERING_VERSION,
+          stylePromptStatus: (remoteMeta.stylePromptStatus || 'not-applicable') as StylePromptStatus,
+          pitchShiftDisclosure: remoteMeta.pitchShiftDisclosure,
+          storedAt: Date.now(),
+        });
+        return computeMeta(
+          remoteBuffer,
+          'HIT-REMOTE',
+          remoteMeta.providerUsed as ServerTtsProviderId,
+          ensureSignatureInVoiceId(remoteMeta.actualVoiceId),
+          normalizeVoiceFallbackStatus(
+            remoteMeta.providerUsed as ServerTtsProviderId,
+            remoteMeta.fallbackStatus as ServerTtsFallbackStatus),
+          (remoteMeta.failureCategory || 'none') as
+            'none' | 'network_error' | 'provider_unavailable' | 'unsupported_voice' | 'timeout',
+          (remoteMeta.stylePromptStatus || 'not-applicable') as StylePromptStatus,
+          remoteMeta.pitchShiftDisclosure
+        );
+      }
+    }
+  }
+
   // 3. In-flight request deduplication. An interactive joiner
   // promotes queued prewarm synthesis of the same audio to
   // interactive priority in both provider schedulers.
@@ -4268,6 +4356,32 @@ export async function getOrGenerateAudio(
         } catch (writeErr) {
           logger.warn('TTSCache', 'Failed persisting single TTS disk cache artifact', { writeErr });
         }
+      }
+
+      // Persist clean repeatable clips to Supabase Storage so the
+      // next redeploy/restart serves them without re-synthesis.
+      // Degraded audio never uploads (isRemoteCacheableClip +
+      // provider check): storage must not archive fallback quality.
+      if (audioStorage && remoteCacheable && !isDegradedResult
+        && (synthResult.providerUsed === 'edge-neural'
+          || synthResult.providerUsed === 'gemini-neural-tts')) {
+        const remoteMeta: RemoteClipMeta = {
+          providerUsed: synthResult.providerUsed,
+          actualVoiceId: finalActualVoiceId,
+          fallbackStatus: synthResult.fallbackStatus,
+          failureCategory: synthResult.failureCategory,
+          stylePromptStatus: synthResult.stylePromptStatus,
+          pitchShiftDisclosure: synthResult.pitchShiftDisclosure,
+          vocalCalibrationVersion: STUDIO_MASTERING_VERSION,
+          category: remoteCategory,
+          createdAt: Date.now(),
+        };
+        await Promise.all([
+          audioStorage.put(remoteClipKey(remoteCategory, hash), synthResult.buffer, 'audio/mpeg'),
+          audioStorage.put(
+            remoteClipMetaKey(remoteCategory, hash),
+            Buffer.from(JSON.stringify(remoteMeta)), 'application/json'),
+        ]);
       }
 
       return computeMeta(
@@ -4537,6 +4651,7 @@ export const listeningAudioLibrary = new ListeningAudioLibrary(
     // Whole-section provider decision: Gemini in quota backoff =>
     // every segment Edge from the start (fast, never mixed).
     providerHint: () => (studioProviderDecision().edgePrimary ? 'edge-neural' : undefined),
+    remoteStore: audioStorage,
   },
 );
 onEdgeCleanSuccess = () => listeningAudioLibrary.triggerDegradedUpgradeOnRecovery();
@@ -8872,6 +8987,13 @@ app.get('/api/health', async (req, res) => {
       // "all studio voices sound the same" state.
       studioPreflight: studioPreflightStatus(),
       voiceSamplePrewarm: { ...voiceSamplePrewarmStatus },
+      // Supabase Storage audio cache truth: configured/reachable,
+      // hit/upload counters and per-category remote clip counts.
+      // Counts/slugs only — never keys or object names.
+      audioStorage: {
+        ...(audioStorage ? audioStorage.snapshot() : UNCONFIGURED_AUDIO_STORAGE_SNAPSHOT),
+        categories: await audioStorageCategoryCounts(),
+      },
       providerDiagnostics: voiceProviderDiagnosticsSnapshot(),
       // Aggregate success/error counts since process start only —
       // no user, text, IP or per-request data (reliabilityCounters).
@@ -8893,6 +9015,7 @@ app.get('/api/health', async (req, res) => {
       // Liveness stays 'ok' either way so the platform never kills a
       // warming instance.
       readiness: await listeningAudioLibrary.readinessCounts(),
+      audioStorage: await listeningAudioLibrary.audioStorageSnapshot(),
       backgroundPrewarm: listeningAudioLibrary.backgroundPrewarmStatus(),
       sectionSlots: listeningAudioLibrary.sectionSlotSnapshot(),
       prewarmBudget:

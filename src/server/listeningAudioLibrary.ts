@@ -52,6 +52,11 @@ import {
 } from './studioAudioFastPath.ts';
 import { recordAudioOutcome } from './reliabilityCounters.ts';
 import {
+  remoteListeningKey, remoteListeningMetaKey, supabaseAudioStorageFromEnv,
+  UNCONFIGURED_AUDIO_STORAGE_SNAPSHOT,
+  type RemoteAudioObjectStore,
+} from './supabaseAudioStorage.ts';
+import {
   LISTENING_DEGRADED_RESCUE_DELAY_MS,
   LISTENING_SECTION_DEFAULT_CONCURRENCY,
   LISTENING_SEGMENT_DEFAULT_CONCURRENCY,
@@ -424,6 +429,9 @@ export interface ListeningAudioLibraryOptions {
   generationWaitMs?: number;
   /** Sleep override (tests): segment retry + background prewarm pacing. */
   sleep?: (ms: number) => Promise<void>;
+  /** Remote object store (Supabase Storage). Undefined = build from
+   *  env; null = local-disk only (tests / owner opt-out). */
+  remoteStore?: RemoteAudioObjectStore | null;
 }
 
 interface BudgetState { date: string; segmentsUsed: number }
@@ -498,6 +506,8 @@ export class ListeningAudioLibrary {
   // MP3 from disk per chunk.
   private audioMemoryCache = new Map<string, { buffer: Buffer; meta: SectionAudioMeta }>();
   private audioMemoryBytes = 0;
+  private readonly remoteStore: RemoteAudioObjectStore | null;
+  private remoteMetaCache = new Map<string, { at: number; meta: SectionAudioMeta | null }>();
   readonly cacheDir: string;
   readonly cacheDirSource: CacheDirSource;
   readonly prewarmBudget: number;
@@ -543,11 +553,15 @@ export class ListeningAudioLibrary {
     }
     this.cacheDir = dir;
     this.cacheDirSource = source;
+    this.remoteStore = options.remoteStore !== undefined
+      ? options.remoteStore
+      : supabaseAudioStorageFromEnv(env);
     const ffmpeg = options.ffmpegVersion !== undefined
       ? options.ffmpegVersion : detectFfmpegVersion();
     this.log(`[ListeningAudio] cacheDir=${this.cacheDir} source=${source} ` +
       `sections=${this.plans.length} segments=${this.plans.reduce((n, p) => n + p.segments.length, 0)} ` +
       `prewarmBudget=${this.prewarmBudget === Infinity ? 'unlimited' : `${this.prewarmBudget} segments/day`} ` +
+      `remoteAudio=${this.remoteStore ? `supabase:${this.remoteStore.bucket}` : 'off (local disk only)'} ` +
       (ffmpeg
         ? `ffmpeg=available (${ffmpeg})`
         : 'ffmpeg=MISSING — no FFMPEG_PATH, bundled ffmpeg-static, or PATH ffmpeg worked; ' +
@@ -689,6 +703,90 @@ export class ListeningAudioLibrary {
       return meta.planHash === plan.planHash && stat.size > 4096 ? meta : null;
     } catch { return null; }
   }
+  /**
+   * Remote (Supabase Storage) meta for one section, TTL-cached so
+   * health/manifest probes do not GET 24 metas per call. Only clean
+   * sections are ever uploaded, and a degraded remote meta (planted
+   * or legacy) is refused here so it can never count as readyClean.
+   */
+  async remoteMeta(plan: ListeningSectionPlan): Promise<SectionAudioMeta | null> {
+    if (!this.remoteStore) return null;
+    const cached = this.remoteMetaCache.get(plan.planHash);
+    const nowMs = this.now().getTime();
+    if (cached && nowMs - cached.at < (cached.meta ? 60_000 : 30_000)) return cached.meta;
+    let meta: SectionAudioMeta | null = null;
+    const raw = await this.remoteStore.get(
+      remoteListeningMetaKey(plan.setId, plan.section, plan.planHash));
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw.toString('utf8')) as SectionAudioMeta;
+        if (parsed.planHash === plan.planHash && parsed.bytes > 4096
+          && !isDegradedSectionMeta(parsed)) meta = parsed;
+      } catch { meta = null; }
+    }
+    this.remoteMetaCache.set(plan.planHash, { at: nowMs, meta });
+    return meta;
+  }
+  /** Local meta, else remote meta: a section persisted in Supabase
+   *  Storage is ready even when this instance's disk is cold. */
+  async metaForPlan(plan: ListeningSectionPlan): Promise<SectionAudioMeta | null> {
+    return (await this.readyMeta(plan)) || (await this.remoteMeta(plan));
+  }
+  /** Download a remote section into the local cache (read-through).
+   *  Returns the meta only when the bytes really landed locally. */
+  private async hydrateRemote(plan: ListeningSectionPlan): Promise<SectionAudioMeta | null> {
+    if (!this.remoteStore) return null;
+    const meta = await this.remoteMeta(plan);
+    if (!meta) return null;
+    const buffer = await this.remoteStore.get(
+      remoteListeningKey(plan.setId, plan.section, plan.planHash));
+    if (!buffer || buffer.length <= 4096) return null;
+    try {
+      const tmp = `${this.fileFor(plan)}.tmp-${process.pid}`;
+      await fs.promises.writeFile(tmp, buffer);
+      await fs.promises.rename(tmp, this.fileFor(plan));
+      await fs.promises.writeFile(this.metaFor(plan), JSON.stringify(meta, null, 2));
+    } catch { return null; }
+    this.readinessCache = null;
+    this.rememberAudio(plan, buffer, meta);
+    this.log(`[ListeningAudio] ${plan.setId} section ${plan.section}: ` +
+      'served from Supabase Storage cache (no synthesis)');
+    return meta;
+  }
+  /** Persist a freshly mastered CLEAN section remotely. Degraded
+   *  sections never upload: storage must not become a degraded
+   *  archive that outlives the upgrade path. Best-effort. */
+  private async uploadRemote(plan: ListeningSectionPlan, buffer: Buffer, meta: SectionAudioMeta): Promise<void> {
+    if (!this.remoteStore || isDegradedSectionMeta(meta)) return;
+    const [mp3Ok, metaOk] = await Promise.all([
+      this.remoteStore.put(
+        remoteListeningKey(plan.setId, plan.section, plan.planHash), buffer, 'audio/mpeg'),
+      this.remoteStore.put(
+        remoteListeningMetaKey(plan.setId, plan.section, plan.planHash),
+        Buffer.from(JSON.stringify(meta)), 'application/json'),
+    ]);
+    if (mp3Ok && metaOk) {
+      this.remoteMetaCache.set(plan.planHash, { at: this.now().getTime(), meta });
+      this.log(`[ListeningAudio] ${plan.setId} section ${plan.section}: ` +
+        'persisted to Supabase Storage (survives redeploys)');
+    }
+  }
+  /** Storage diagnostics + remote readyClean count for health.
+   *  Counts only; no keys, no object names. */
+  async audioStorageSnapshot() {
+    if (!this.remoteStore) {
+      return { ...UNCONFIGURED_AUDIO_STORAGE_SNAPSHOT, remoteReadyClean: 0, remoteTotal: this.plans.length };
+    }
+    let remoteReadyClean = 0;
+    await mapWithConcurrency(this.plans, 8, async (plan) => {
+      if (await this.remoteMeta(plan)) remoteReadyClean += 1;
+    });
+    return {
+      ...this.remoteStore.snapshot(),
+      remoteReadyClean,
+      remoteTotal: this.plans.length,
+    };
+  }
   async manifest(): Promise<ListeningAudioManifest & {
     ready: number; playable: number; readyClean: number; pending: number;
     prewarmBudget: ReturnType<ListeningAudioLibrary['prewarmBudgetStatus']>;
@@ -697,7 +795,7 @@ export class ListeningAudioLibrary {
     const ready = new Set<string>();
     const degradedHashes = new Set<string>();
     await mapWithConcurrency(this.plans, 8, async (plan) => {
-      const meta = await this.readyMeta(plan);
+      const meta = await this.metaForPlan(plan);
       if (meta) {
         ready.add(plan.planHash);
         if (isDegradedSectionMeta(meta)) degradedHashes.add(plan.planHash);
@@ -727,7 +825,7 @@ export class ListeningAudioLibrary {
     generating: boolean; providers: string[]; segmentCount: number;
     cachedSegments: number; generationWaitMs: number;
   }> {
-    const meta = this.audioMemoryCache.get(plan.planHash)?.meta || (await this.readyMeta(plan));
+    const meta = this.audioMemoryCache.get(plan.planHash)?.meta || (await this.metaForPlan(plan));
     const degraded = isDegradedSectionMeta(meta);
     const upgradeDue = sectionNeedsUpgrade(meta, this.now().getTime());
     // Auto-upgrade on access, not only in the background prewarm loop
@@ -1059,6 +1157,18 @@ export class ListeningAudioLibrary {
       this.lastGenerationStats.delete(plan.planHash);
       return existing;
     }
+    if (!existing || forceUpgrade) {
+      // Supabase Storage read-through (also the degraded-upgrade
+      // shortcut: a clean remote copy beats re-synthesis): a section generated once on
+      // any instance serves here with zero synthesis. A failed
+      // download falls through to synthesis (self-healing) instead
+      // of serving a meta with no bytes behind it.
+      const hydrated = await this.hydrateRemote(plan);
+      if (hydrated) {
+        this.lastGenerationStats.delete(plan.planHash);
+        return hydrated;
+      }
+    }
     // forceUpgrade (degraded-section quality upgrade): fall through
     // and re-synthesize; the old file stays publishable until the
     // new mastered file atomically replaces it below, so a failed
@@ -1141,6 +1251,7 @@ export class ListeningAudioLibrary {
     this.readinessCache = null;
     this.rememberAudio(plan, mastered, meta);
     await this.clearSegmentCache(plan);
+    await this.uploadRemote(plan, mastered, meta);
     return meta;
   }
   /**
@@ -1178,7 +1289,7 @@ export class ListeningAudioLibrary {
         const plan = slice[cursor++];
         if (!plan) return;
         if (stoppedEarly) { skipped++; continue; }
-        const existingMeta = await this.readyMeta(plan);
+        const existingMeta = await this.metaForPlan(plan);
         const upgradeDue = sectionNeedsUpgrade(existingMeta, this.now().getTime());
         if (existingMeta && !upgradeDue) {
           ready++;
@@ -1277,7 +1388,7 @@ export class ListeningAudioLibrary {
     this.lastRecoveryUpgradeAtMs = nowMs;
     this.recoveryUpgradePass = (async () => {
       for (const plan of this.plans) {
-        const meta = await this.readyMeta(plan);
+        const meta = await this.metaForPlan(plan);
         if (isDegradedSectionMeta(meta) && !this.isGenerating(plan)) {
           // Recovery upgrades are background synthesis: they obey the
           // same daily budget as prewarm (previously unbudgeted, so
@@ -1379,7 +1490,7 @@ export class ListeningAudioLibrary {
     }
     let ready = 0, degraded = 0;
     await mapWithConcurrency(this.plans, 8, async (plan) => {
-      const meta = this.audioMemoryCache.get(plan.planHash)?.meta || (await this.readyMeta(plan));
+      const meta = this.audioMemoryCache.get(plan.planHash)?.meta || (await this.metaForPlan(plan));
       if (meta) { ready++; if (isDegradedSectionMeta(meta)) degraded++; }
     });
     const value = readinessFromCounts(ready, degraded, this.plans.length);
@@ -1395,7 +1506,7 @@ export class ListeningAudioLibrary {
       this.audioMemoryCache.set(plan.planHash, hit);
       return hit;
     }
-    let meta = await this.readyMeta(plan);
+    let meta = await this.metaForPlan(plan);
     if (!meta) {
       // Generous bounded wait covering real cold-section generation
       // (audit 6.6: 7.5s fired before any cold file could exist).
@@ -1414,7 +1525,17 @@ export class ListeningAudioLibrary {
       // next Play (also covers prewarm disabled by env).
       void this.generate(plan, 'prewarm', { forceUpgrade: true }).catch((): null => null);
     }
-    const buffer = await fs.promises.readFile(this.fileFor(plan));
+    let buffer: Buffer;
+    try {
+      buffer = await fs.promises.readFile(this.fileFor(plan));
+    } catch {
+      // Meta came from Supabase Storage and this disk is cold:
+      // download once, then serve from local/memory like any hit.
+      const hydrated = await this.hydrateRemote(plan);
+      if (!hydrated) return null;
+      meta = hydrated;
+      buffer = await fs.promises.readFile(this.fileFor(plan));
+    }
     this.rememberAudio(plan, buffer, meta);
     return { buffer, meta };
   }

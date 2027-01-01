@@ -127,6 +127,7 @@ export interface TtsRouterDeps {
       synthesisPriority?: 'ondemand' | 'prewarm';
       /** Studio preview / partner Hear clip: file-cached for replay. */
       previewClip?: boolean;
+      audioCategory?: string;
     }
   ) => Promise<TtsAudioArtifact | null>;
   getCharacterGeminiVoiceName: (character: any) => string;
@@ -247,6 +248,7 @@ export function createTtsRouter(deps: TtsRouterDeps) {
       const examId = String(req.query.examId || '').trim();
       const recId = String(req.query.recId || '').trim();
       const deliveryProfile = String(req.query.profile || req.query.deliveryProfile || '').trim();
+      const audioCategory = String(req.query.category || req.query.audioCategory || '').trim();
       const contentVersion = String(req.query.v || 'v15').trim();
       const genderOverride =
         genderRaw === 'female' ? 'female' : genderRaw === 'male' ? 'male' : undefined;
@@ -263,7 +265,8 @@ export function createTtsRouter(deps: TtsRouterDeps) {
         recId,
         contentVersion,
         accent,
-        deliveryProfile
+        deliveryProfile,
+        audioCategory
       });
       if (!result) {
         return res.status(503).send('Audio generation temporarily unavailable');
@@ -347,6 +350,7 @@ export function createTtsRouter(deps: TtsRouterDeps) {
         deliveryProfile,
         profile,
         contentVersion = 'v15',
+        audioCategory,
         providerHint: providerHintRaw
       } = req.body;
       const providerHint = parseProviderHint(providerHintRaw);
@@ -379,6 +383,7 @@ export function createTtsRouter(deps: TtsRouterDeps) {
           contentVersion,
           accent,
           deliveryProfile: requestProfile,
+          audioCategory: typeof audioCategory === 'string' ? audioCategory : undefined,
           // Fast voice chain (preview/partner Hear): Edge first while
           // Gemini is quota-backed-off, full sibling chain with
           // cooldown waits, degraded refused. Clean clip or honest

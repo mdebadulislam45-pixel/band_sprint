@@ -100,6 +100,13 @@ services:
         sync: false
       - key: SUPABASE_ANON_KEY
         sync: false
+      # Supabase Storage audio cache: with SUPABASE_SECRET_KEY set
+      # above, generated-once listening sections + vocab/idiom/
+      # partner/Barnaby/question clips persist in the private
+      # bandsprint-audio bucket (auto-created) and survive free-plan
+      # ephemeral-disk restarts. Set SUPABASE_AUDIO_CACHE=0 to disable.
+      - key: SUPABASE_AUDIO_BUCKET
+        value: bandsprint-audio
       # Listening-audio prewarm quota cap: max scarce-provider
       # segments charged to prewarm per UTC day (full library = 345
       # segments / 24 sections, so 100/day warms it in ~4 successful

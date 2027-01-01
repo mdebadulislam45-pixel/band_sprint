@@ -1,9 +1,12 @@
 # Listening-audio cache: ffmpeg, persistence, and prewarm quota
 
 Status: implemented in code (cache-dir env, startup log, daily prewarm
-budget, bundled ffmpeg-static + Docker ffmpeg). Persistent storage itself is an
-**owner action** (paid Render disk or object storage) — until then the
-cache is ephemeral and this doc says exactly what that costs.
+budget, bundled ffmpeg-static + Docker ffmpeg, **and Supabase Storage
+cache-through — Option B below, implemented 2027-01-01**). With
+`SUPABASE_SECRET_KEY` (or legacy `SUPABASE_SERVICE_ROLE_KEY`) set on
+Render, generated-once audio persists in the private
+`bandsprint-audio` bucket and survives ephemeral-disk restarts;
+without it the cache is ephemeral exactly as before.
 
 ## The library in numbers
 
@@ -119,35 +122,56 @@ free plan would break the deploy, so `render.yaml` carries it
 Note: a persistent disk pins the service to a single instance and is
 attached to that service only; it does not help Cloud Run or local dev.
 
-### Option B (planned, not implemented): Supabase Storage bucket
+### Option B (implemented 2027-01-01): Supabase Storage bucket
 
-The durable, host-independent path. The project already uses Supabase,
-so no new vendor. Migration plan:
+The durable, host-independent path — no new vendor, no paid disk.
+`src/server/supabaseAudioStorage.ts` + cache-through in
+`listeningAudioLibrary.ts` and `getOrGenerateAudio` (server.ts):
 
-1. Create a **private** bucket, e.g. `listening-audio`. Keys mirror the
-   disk filenames: `listening_<setId>_s<section>_<planHash>.mp3` plus
-   the `.meta.json` beside it. Content-hash keys mean a script/voice
-   change produces new keys; old objects are garbage-collectable by
-   listing keys not in the current manifest.
-2. Server-only access with the existing secret/service-role key
-   (never the publishable/anon key, never from the browser). Learners
-   keep using `GET /api/listening-audio/:setId/:section.mp3`; the
-   server streams from storage (or 302s to a short-lived signed URL).
-3. Read path becomes: local cache → bucket head/get → generate.
-   Write path: generate → upload MP3 + meta → write local cache.
-   Manifest `ready` = meta exists in bucket or locally.
-4. Backfill: run prewarm once with the bucket enabled (budget-capped,
-   see below); or upload an existing warm `.audio_cache` directory
-   with a one-off script using the same key names.
-5. Keep the local disk as a read-through cache; ephemeral loss then
-   costs a bucket download, not re-synthesis.
+1. **Private** bucket `bandsprint-audio` (override
+   `SUPABASE_AUDIO_BUCKET`), auto-created server-side on first use
+   when the secret key is present. Server-only access with
+   `SUPABASE_SECRET_KEY` / `SUPABASE_SERVICE_ROLE_KEY` (never the
+   publishable key, never from the browser). Learners keep using the
+   existing authenticated routes; the server proxies bytes, so
+   range/headers/labels are unchanged. `SUPABASE_AUDIO_CACHE=0`
+   disables it entirely.
+2. Keys are content-hash deterministic: sections
+   `listening/listening_<setId>_s<section>_<planHash>.mp3` (+
+   `.meta.json`), short clips `clips/<category>/<hash>.mp3` (+ meta)
+   where hash carries text+voice+mastering+profile+version and
+   category is vocab/idiom/phrase/collocation/spelling/grammar/
+   model/partner/barnaby/question/preview/lexical/feedback/general
+   (explicit `audioCategory` on the TTS request wins; otherwise the
+   delivery profile derives it). A script/voice/mastering change
+   produces new keys; old objects are garbage-collectable by listing
+   keys not in the current manifest.
+3. Read path: memory → local disk → **bucket** → generate. Write
+   path: generate clean → upload MP3 + meta → local cache. Manifest/
+   health `readyClean` includes remote-clean sections on a cold
+   disk; Play downloads once into local/memory. Prewarm counts
+   remote-ready sections as ready (no synthesis, no budget charge)
+   and never eagerly downloads the library.
+4. **Degraded audio never uploads** and a degraded/legacy remote
+   meta is refused on read, so storage can never archive fallback
+   quality as clean. Listening segments stay out of the clip cache
+   (the mastered section file is canonical).
+5. Short clips are **cache-on-first-play** — vocab/idiom/phrase/etc.
+   persist after their first clean play; thousands of lexical clips
+   are never prewarmed eagerly. The 12 voice samples persist the
+   same way via their boot pre-generation.
+6. Health: `voice.audioStorage` (configured/reachable, hit/upload
+   counters, per-category remote counts) and
+   `listeningLibrary.audioStorage` (remoteReadyClean/24). Counts
+   only — no keys or object names.
 
-Sizing: ~145 MB for the current library — check the Supabase plan's
-included storage/egress before enabling; egress is one ~6 MB download
-per learner-section unless the server caches locally after first fetch
-(it does, per instance). No code for this exists yet; it needs its own
-change touching `listeningAudioLibrary.ts` storage calls only (the
-synthesizer/stitcher injection points stay as they are).
+Sizing: ~145 MB sections + small clips — inside the free plan's
+1 GB. Egress is one download per section/clip per cold instance;
+local+memory caching serves repeats. Owner step: ensure
+`SUPABASE_SECRET_KEY` is set on Render (it already is for auth/sync
+if those work), deploy, then verify health
+`listeningLibrary.audioStorage.configured=true` and that
+`remoteReadyClean` climbs and survives a redeploy.
 
 ## Problem 3: prewarm vs Gemini quota
 
@@ -231,6 +255,9 @@ sections — the manifest's `pending`/`readyClean` counts, health
 | `LISTENING_AUDIO_PREWARM` | unset | Production: on by default 90s after boot; `0` opts out. Outside production `1` forces it. |
 | `GEMINI_TTS_MODEL` | `gemini-2.5-flash-preview-tts` | Gemini TTS model (v1beta); sibling fallback `gemini-2.5-pro-preview-tts`. |
 | `GEMINI_TTS_MIN_INTERVAL_MS` | `250` | Min gap between Gemini TTS requests, clamped 100–5000. Free tier is RPM-capped; 429 `retryDelay` (JSON or "Please retry in 4h44m25s") is honoured, capped at 6h. |
+| `SUPABASE_SECRET_KEY` / `SUPABASE_SERVICE_ROLE_KEY` | unset | Enables the Supabase Storage audio cache (private `bandsprint-audio` bucket). Without it: local-disk only. |
+| `SUPABASE_AUDIO_BUCKET` | `bandsprint-audio` | Bucket name override. |
+| `SUPABASE_AUDIO_CACHE` | unset | `0`/`false`/`off` disables the remote audio cache. |
 | `ENABLE_TRANSLATE_TTS_FALLBACK` | `true` | Delayed, labelled degraded rescue for listening sections only — never one-line preview/partner/Barnaby/sample clips. Translate serves one female base voice per locale (formant-distinct per persona, still degraded). `false` disables it everywhere (honest 503 + Retry when Gemini+Edge are down). |
 
 ## Owner checklist
@@ -239,9 +266,10 @@ sections — the manifest's `pending`/`readyClean` counts, health
    `ffmpeg=available|MISSING` and `cacheDir/source`.
 2. If ffmpeg is MISSING: set `FFMPEG_PATH` or switch to Docker
    runtime (Problem 1); `available` needs no action.
-3. Decide persistence: upgrade to Starter+ and uncomment the disk
-   block + env var (Option A), or schedule the Supabase Storage
-   migration (Option B). Until then, expect cache loss per deploy.
+3. Persistence is Option B (Supabase Storage, implemented): confirm
+   `SUPABASE_SECRET_KEY` is set on Render and health shows
+   `listeningLibrary.audioStorage.configured=true`. Option A (paid
+   disk) is now optional belt-and-braces, not required.
 4. Set `LISTENING_AUDIO_PREWARM_BUDGET` to fit the real Gemini quota
    minus live-traffic headroom (100/day in `render.yaml` warms a cold
    library in ~4 successful days). On ephemeral disk prewarm still

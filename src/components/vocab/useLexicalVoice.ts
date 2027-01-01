@@ -174,7 +174,7 @@ export function useLexicalVoice() {
           options.deliveryProfile ||
           (text.trim().split(/\s+/).length <= 6
             ? 'pronunciation_model'
-            : 'partner_conversation'),
+            : 'vocabulary_example'),
         onStart: () => {
           if (gen !== genRef.current) return;
           const kind = classifyVoiceLabel(audioService.getActiveVoiceLabel());
