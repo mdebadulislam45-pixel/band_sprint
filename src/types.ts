@@ -166,6 +166,14 @@ export interface ExamHistoryRecord {
   };
   /** Sample/model text was detected and excluded from scoring. */
   sampleTextExcluded?: boolean;
+  /**
+   * Strict CD deadline enforcement (absent on legacy/Practice
+   * records): stages the server judged past deadline (excluded from
+   * scoring) and stages scored under the labelled offline fallback
+   * (not server-verified).
+   */
+  deadlineLateSkills?: Array<'listening' | 'reading' | 'writing' | 'speaking'>;
+  deadlineUnverifiedSkills?: Array<'listening' | 'reading' | 'writing' | 'speaking'>;
   /** Actual measured elapsed seconds, when the flow timed the attempt. */
   elapsedSeconds?: number;
 }

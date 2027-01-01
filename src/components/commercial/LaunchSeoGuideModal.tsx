@@ -13,6 +13,7 @@ import {
   Rocket
 } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
+import { useModalDialog } from '../common/useModalDialog';
 
 interface LaunchSeoGuideModalProps {
   isOpen: boolean;
@@ -26,6 +27,8 @@ export const LaunchSeoGuideModal: React.FC<LaunchSeoGuideModalProps> = ({
   onShowToast
 }) => {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  // Escape, focus trap, initial + return focus, scroll lock.
+  const dialogRef = useModalDialog({ isOpen, onClose });
 
   if (!isOpen) return null;
 
@@ -39,6 +42,8 @@ export const LaunchSeoGuideModal: React.FC<LaunchSeoGuideModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="launch-guide-title"

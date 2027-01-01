@@ -202,8 +202,8 @@ test('standalone submit scores/records only that skill', () => {
   assert.ok(cdExam.includes('resolveScoredSkills(standaloneSkill, activeSkill)'));
   assert.ok(cdExam.includes('examTypeForScoredSkills(scoredSkills)')); // standalone/partial typing
   // Completed = scored skills only, with sample-text Writing excluded.
-  assert.ok(cdExam.includes("listening: scoredSkills.includes('listening')"));
-  assert.ok(cdExam.includes("writing: scoredSkills.includes('writing') && !sampleTextExcluded"));
+  assert.ok(cdExam.includes("listening: enteredScoredSkills.includes('listening')"));
+  assert.ok(cdExam.includes("writing: enteredScoredSkills.includes('writing') && !sampleTextExcluded"));
   assert.ok(!cdExam.includes("examType: 'partial_lrw',\n      completedSkills: {"));
 });
 

@@ -901,7 +901,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
             {pools.idioms.length} idioms · {pools.phrases.length} phrases ·{' '}
             {pools.spelling.length} spelling
             · {pools.grammar.length}{' '}
-            grammar — every item carries a Bangla meaning (বাংলা অর্থসহ).
+            grammar — every item carries a Bangla meaning (<span lang="bn">বাংলা অর্থসহ</span>).
           </p>
         </div>
 
@@ -925,7 +925,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
             title="Switch Bangladeshi Bangla Coach Voice (Nabanita / Pradeep)"
           >
             <Volume2 className="w-3.5 h-3.5 text-[#F4A62A]" />
-            <span>বাংলা: {banglaVoice === 'female' ? 'Nabanita' : 'Pradeep'}</span>
+            <span><span lang="bn">বাংলা</span>: {banglaVoice === 'female' ? 'Nabanita' : 'Pradeep'}</span>
           </button>
 
           <button
@@ -1262,7 +1262,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                     }`}
                   >
                     <span className="min-w-0">
-                      {tab.banglaSub}
+                      <span lang="bn">{tab.banglaSub}</span>
                       {isRecommended ? ' · Priority' : ''}
                     </span>
                     <span
@@ -1643,7 +1643,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                       <div className="p-3 rounded-xl bg-white dark:bg-[#11201E] border border-[#1F8A70]/25 text-xs space-y-1.5">
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div className="font-bold text-[#0F4C45] dark:text-[#6EE7B7] flex-1">
-                            বাংলা ব্যাখ্যা: {rule.banglaExplanation}
+                            <span><span lang="bn">বাংলা ব্যাখ্যা</span>: </span><span lang="bn">{rule.banglaExplanation}</span>
                           </div>
                           <button
                             type="button"
@@ -1654,10 +1654,10 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                             className="inline-flex min-h-[44px] shrink-0 items-center gap-1 px-3 py-2 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] text-[#0F4C45] dark:text-[#6EE7B7] text-[11px] font-bold cursor-pointer"
                           >
                             <Volume2 className="w-3 h-3" />
-                            <span>বাংলা ব্যাখ্যা শুনুন</span>
+                            <span lang="bn">বাংলা ব্যাখ্যা শুনুন</span>
                           </button>
                         </div>
-                        <div className="text-[#566664] dark:text-slate-400">
+                        <div lang="bn" className="text-[#566664] dark:text-slate-400">
                           {rule.whyItMattersBangla}
                         </div>
                       </div>
@@ -1727,7 +1727,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                                 : 'text-amber-700 dark:text-amber-300'
                             }`}
                           >
-                            {isCorrect ? '✓ সঠিক উত্তর! ' : '✗ লক্ষ্য করুন: '}
+                            {isCorrect ? <span lang="bn">✓ সঠিক উত্তর! </span> : <span lang="bn">✗ লক্ষ্য করুন: </span>}
                             {remapOptionRefsInExplanation(
                               rule.quickCheck.explanationBangla,
                               shuffledGrammarOptions

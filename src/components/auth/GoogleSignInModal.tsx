@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -14,6 +14,7 @@ import {
 import { soundManager } from '../../utils/audioEffects';
 import { firebaseSyncService } from '../../services/firebaseSyncService';
 import { BandSprintMark } from '../common/BandSprintMark';
+import { useModalDialog } from '../common/useModalDialog';
 
 interface GoogleSignInModalProps {
   isOpen: boolean;
@@ -39,16 +40,13 @@ export const GoogleSignInModal: React.FC<GoogleSignInModalProps> = ({
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [copiedDomain, setCopiedDomain] = useState(false);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isLoading) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, isLoading, onClose]);
+  // Escape, focus trap, initial + return focus, scroll lock (shared
+  // hook replaces the old Escape-only listener). Escape is ignored
+  // while sign-in is in flight, matching the backdrop guard.
+  const dialogRef = useModalDialog({
+    isOpen,
+    onClose: () => { if (!isLoading) onClose(); },
+  });
 
   if (!isOpen) return null;
 
@@ -136,6 +134,8 @@ export const GoogleSignInModal: React.FC<GoogleSignInModalProps> = ({
         onClick={(e) => {
           if (e.target === e.currentTarget && !isLoading) onClose();
         }}
+        ref={dialogRef}
+        tabIndex={-1}
         className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md"
         role="dialog"
         aria-modal="true"

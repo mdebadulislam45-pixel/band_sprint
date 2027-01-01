@@ -248,7 +248,7 @@ export const GrammarLabPage: React.FC<GrammarLabPageProps> = ({ onBack, onShowTo
                   <h2 className="text-base sm:text-lg font-black text-slate-900">
                     {rule.title}
                   </h2>
-                  <p className="text-xs font-bold text-teal-700 mt-0.5">
+                  <p lang="bn" className="text-xs font-bold text-teal-700 mt-0.5">
                     {rule.title_bn}
                   </p>
                 </div>
@@ -295,7 +295,7 @@ export const GrammarLabPage: React.FC<GrammarLabPageProps> = ({ onBack, onShowTo
               <div className="space-y-1 text-xs leading-relaxed">
                 <p className="text-slate-600">{rule.explanation_en}</p>
                 <p className="text-slate-800 font-medium bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                  🇧🇩 <strong>সহজ ব্যাখ্যা:</strong> {rule.explanation_bn}
+                  🇧🇩 <strong lang="bn">সহজ ব্যাখ্যা:</strong> <span lang="bn">{rule.explanation_bn}</span>
                 </p>
               </div>
 
@@ -330,7 +330,7 @@ export const GrammarLabPage: React.FC<GrammarLabPageProps> = ({ onBack, onShowTo
                   <Lightbulb className="w-4 h-4 text-amber-600 shrink-0" />
                   <span>💡 Memory Trick: {rule.memoryTrick}</span>
                 </div>
-                <p className="text-xs text-amber-950 font-medium leading-relaxed pl-5">
+                <p lang="bn" className="text-xs text-amber-950 font-medium leading-relaxed pl-5">
                   {rule.memoryTrick_bn}
                 </p>
               </div>

@@ -660,7 +660,7 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
                             {currentItem.mistake.trapExplanationEn || currentItem.mistake.explanation}
                           </p>
                           {currentItem.mistake.trapExplanationBn && (
-                            <p className="text-[#384543] dark:text-slate-300 leading-relaxed pt-1 border-t border-[#D3DDDA] dark:border-[#1F8A70]/30">
+                            <p lang="bn" className="text-[#384543] dark:text-slate-300 leading-relaxed pt-1 border-t border-[#D3DDDA] dark:border-[#1F8A70]/30">
                               {currentItem.mistake.trapExplanationBn}
                             </p>
                           )}
@@ -714,7 +714,7 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
                             <SoundWaveIndicator active={isSpeakingTrap} size="sm" tone="pine" />
                           </div>
                           <div className="text-xs text-[#566664] dark:text-slate-400 mt-0.5">
-                            Meaning: <strong>{currentItem.trap.meaning_bn}</strong>
+                            Meaning: <strong lang="bn">{currentItem.trap.meaning_bn}</strong>
                             {answeredState !== 'idle' &&
                               currentItem.trap.phonetic &&
                               currentItem.trap.phonetic.replace(/\//g, '').toLowerCase() !==
@@ -790,7 +790,7 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
                           </div>
                           <p className="opacity-90 leading-relaxed">{currentItem.trap.memoryTrick}</p>
                           {currentItem.trap.memoryTrick_bn && (
-                            <p className="opacity-85 leading-relaxed pt-1 border-t border-current/15">
+                            <p lang="bn" className="opacity-85 leading-relaxed pt-1 border-t border-current/15">
                               {currentItem.trap.memoryTrick_bn}
                             </p>
                           )}
@@ -861,7 +861,7 @@ export const QuickSmartDrillModal: React.FC<QuickSmartDrillModalProps> = ({
                         <p className="text-[#0E1F1E] dark:text-[#EEF3F1] leading-relaxed">
                           {currentItem.question.explanationEn}
                         </p>
-                        <p className="text-[#566664] dark:text-slate-300 leading-relaxed pt-1 border-t border-[#D3DDDA] dark:border-[#1F8A70]/25">
+                        <p lang="bn" className="text-[#566664] dark:text-slate-300 leading-relaxed pt-1 border-t border-[#D3DDDA] dark:border-[#1F8A70]/25">
                           {currentItem.question.explanationBn}
                         </p>
                       </div>

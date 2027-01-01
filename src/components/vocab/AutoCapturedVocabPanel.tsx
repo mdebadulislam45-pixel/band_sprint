@@ -77,7 +77,7 @@ export const AutoCapturedVocabPanel: React.FC<AutoCapturedVocabPanelProps> = ({
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-[#0F4C45] dark:text-[#6EE7B7] font-bold">
             <Sparkles className="w-3.5 h-3.5 text-[#F4A62A]" />
-            <span>Smart Vocabulary Auto-Capture (EN + বাংলা)</span>
+            <span>Smart Vocabulary Auto-Capture (EN + <span lang="bn">বাংলা</span>)</span>
           </div>
           <h3 className="font-display text-base font-bold text-[#0E1F1E] dark:text-white">
             Bilingual Flashcards Built From Your Mistakes
@@ -120,7 +120,7 @@ export const AutoCapturedVocabPanel: React.FC<AutoCapturedVocabPanelProps> = ({
                     <div className="text-sm font-bold text-[#0F4C45] dark:text-[#6EE7B7] truncate">
                       {card.word}
                     </div>
-                    <div className="text-[11px] font-medium text-[#0E1F1E] dark:text-slate-200">
+                    <div lang="bn" className="text-[11px] font-medium text-[#0E1F1E] dark:text-slate-200">
                       {card.meaningBn}
                     </div>
                   </div>

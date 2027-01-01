@@ -57,13 +57,28 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="canonical" href="https://band-sprint.onrender.com/" />
 
-    <!-- Google Fonts: Bricolage Grotesque & Hind Siliguri -->
+    <!-- Google Fonts: Bricolage Grotesque & Hind Siliguri.
+         Perf (2027-01-01): preloaded, not render-blocking — main.tsx
+         flips #bs-fonts to rel=stylesheet when the entry bundle runs,
+         so first paint (inline shell) never waits on Google Fonts on
+         a slow connection; display=swap swaps system -> brand fonts.
+         No inline onload handler: production CSP script-src has no
+         'unsafe-inline'/'unsafe-hashes', so it would be blocked.
+         Noscript keeps the plain stylesheet. -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      id="bs-fonts"
+      rel="preload"
+      as="style"
       href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Hind+Siliguri:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Hind+Siliguri:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
 
     <!-- Schema.org Structured Data (JSON-LD) for Search Engines -->
     <script type="application/ld+json">

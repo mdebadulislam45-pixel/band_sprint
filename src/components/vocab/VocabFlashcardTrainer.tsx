@@ -359,7 +359,7 @@ export const VocabFlashcardTrainer: React.FC = () => {
                 </div>
                 {activeCard.banglaMeaning && (
                   <div className="text-xs font-medium text-blue-600 dark:text-blue-400 font-sans">
-                    বাংলা অর্থ: {activeCard.banglaMeaning}
+                    <span lang="bn">বাংলা অর্থ</span>: <span lang="bn">{activeCard.banglaMeaning}</span>
                   </div>
                 )}
                 <div className="pt-4 text-xs text-slate-400 flex items-center justify-center gap-1.5 font-mono">

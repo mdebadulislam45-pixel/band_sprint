@@ -393,7 +393,7 @@ test('sync wiring: transactional merge + revision, no whole-store setDoc push', 
   assert.match(src, /mergeStudyStatePayload\(kind, payload, existingPayload\)/);
   assert.match(src, /revision/);
   assert.match(src, /pushMergedIfCloudStale/);
-  assert.match(src, /mergeMistakeItems\(local, remoteMistakes\)/);
+  assert.match(src, /mergeMistakeItems\(local, remoteMistakes, tombstones\)/);
   const rules = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
   assert.match(rules, /'revision'/);
   assert.match(rules, /'pomodoroSessions'/);

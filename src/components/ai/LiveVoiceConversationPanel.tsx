@@ -404,7 +404,7 @@ export const LiveVoiceConversationPanel: React.FC<LiveVoiceConversationPanelProp
             }`}
           >
             <Languages className="w-4 h-4 text-amber-600" />
-            <span className="whitespace-nowrap">বাংলা Clarifications: {bilingualHint ? 'ON' : 'OFF'}</span>
+            <span className="whitespace-nowrap"><span lang="bn">বাংলা</span> Clarifications: {bilingualHint ? 'ON' : 'OFF'}</span>
           </button>
         </div>
       </div>

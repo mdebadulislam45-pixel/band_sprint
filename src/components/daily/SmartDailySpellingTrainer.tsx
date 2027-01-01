@@ -646,7 +646,7 @@ export const SmartDailySpellingTrainer: React.FC<SmartDailySpellingTrainerProps>
             <div className="text-xs font-medium text-[#566664] dark:text-slate-400">
               Spell the English word from audio and meaning
             </div>
-            <h3 className="text-xl sm:text-2xl font-bold text-[#0E1F1E] dark:text-white tracking-tight">
+            <h3 lang="bn" className="text-xl sm:text-2xl font-bold text-[#0E1F1E] dark:text-white tracking-tight">
               {currentItem.banglaMeaning}
             </h3>
             {/* IPA stays hidden until the answer is checked — showing it
@@ -741,7 +741,7 @@ export const SmartDailySpellingTrainer: React.FC<SmartDailySpellingTrainerProps>
                     className="px-2 py-1 rounded-md bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#6EE7B7] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
                   >
                     <Volume2 className="w-3 h-3" />
-                    <span>বাংলা টিপ</span>
+                    <span lang="bn">বাংলা টিপ</span>
                   </button>
                 </div>
               )}
@@ -1141,7 +1141,7 @@ export const SmartDailySpellingTrainer: React.FC<SmartDailySpellingTrainerProps>
                 className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-[#0F4C45] dark:text-[#6EE7B7] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
               >
                 <Volume2 className="w-3 h-3" />
-                <span>বাংলা টিপ</span>
+                <span lang="bn">বাংলা টিপ</span>
               </button>
             </div>
           </div>
@@ -1242,7 +1242,7 @@ export const SmartDailySpellingTrainer: React.FC<SmartDailySpellingTrainerProps>
                   <div className="font-mono text-sm font-bold text-[#0E1F1E] dark:text-white tracking-wide">
                     {showPlainWord ? item.word : maskWordPreview(item.word)}
                   </div>
-                  <div className="text-xs font-medium text-[#566664] dark:text-slate-300 truncate">
+                  <div lang="bn" className="text-xs font-medium text-[#566664] dark:text-slate-300 truncate">
                     {item.banglaMeaning}
                   </div>
                 </div>

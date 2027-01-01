@@ -284,7 +284,7 @@ export const LiveTranslationPanel: React.FC<LiveTranslationPanelProps> = ({
               </span>
             </div>
             <p className="text-xs text-[#566664] dark:text-[#96B0AC]">
-              Speak naturally in বাংলা or any language to hear instant spoken translation + dual transcripts.
+              Speak naturally in <span lang="bn">বাংলা</span> or any language to hear instant spoken translation + dual transcripts.
             </p>
           </div>
         </div>

@@ -145,7 +145,7 @@ test('phase2: coaching/demo/homepage claims carry no unverified numbers', () => 
   // Hero mock count: live /api/public/stats value with the shared
   // static count as labelled fallback — never a hard-coded number.
   assert.match(landing, /liveCounts\?\.fullMockSets \?\? FULL_MOCK_SET_COUNT/);
-  assert.match(landing, /\{mockSetCount\} Full Mock Sets/);
+  assert.match(landing, /\$\{mockSetCount\} full mock sets/); // derived count, current copy
   assert.match(landing, /SURVEY_DAILY_MINUTES\.map/);
   const sandbox = readSrc('src/components/landing/LandingInteractiveSandbox.tsx');
   assert.doesNotMatch(sandbox, /Band 6\.0 Draft|Band 8\.0 Revision|Sample Band 8\.0\+|Test all four IELTS modules/);

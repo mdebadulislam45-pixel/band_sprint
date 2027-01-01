@@ -175,7 +175,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                     <p className="text-[11px] text-slate-400 mt-0.5">Essential self-paced study</p>
                   </div>
                   <div className="pt-2">
-                    <span className="text-3xl font-black text-white">৳0</span>
+                    <span lang="bn" className="text-3xl font-black text-white">৳0</span>
                     <span className="text-xs text-slate-500"> / forever</span>
                   </div>
                   <div className="border-t border-slate-800 pt-3 space-y-2 text-xs text-slate-300">
@@ -222,10 +222,10 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                   <div className="pt-2">
                     <div className="flex items-baseline gap-1">
                       <span className="text-3xl font-black text-white">
-                        {billingInterval === 'yearly' ? '৳1,500' : '৳150'}
+                        {billingInterval === 'yearly' ? <span lang="bn">৳1,500</span> : <span lang="bn">৳150</span>}
                       </span>
                       <span className="text-xs text-slate-400">
-                        {billingInterval === 'yearly' ? '/ year (৳125/mo)' : '/ month'}
+                        {billingInterval === 'yearly' ? <>{"/ year ("}<span lang="bn">৳</span>{"125/mo)"}</> : '/ month'}
                       </span>
                     </div>
                   </div>
@@ -272,7 +272,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                         </>
                       ) : (
                         <>
-                          <span>Upgrade to Sprint Premium (৳150/mo)</span>
+                          <span>Upgrade to Sprint Premium (<span lang="bn">৳</span>150/mo)</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </>
                       )}
@@ -294,7 +294,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                   <div className="pt-2">
                     <div className="flex items-baseline gap-1">
                       <span className="text-3xl font-black text-white">
-                        {billingInterval === 'yearly' ? '৳3,000' : '৳300'}
+                        {billingInterval === 'yearly' ? <span lang="bn">৳3,000</span> : <span lang="bn">৳300</span>}
                       </span>
                       <span className="text-xs text-slate-400">
                         {billingInterval === 'yearly' ? '/ year' : '/ month'}
@@ -344,7 +344,7 @@ export const SubscriptionPlansModal: React.FC<SubscriptionPlansModalProps> = ({
                         </>
                       ) : (
                         <>
-                          <span>Upgrade to Master (৳300/mo)</span>
+                          <span>Upgrade to Master (<span lang="bn">৳</span>300/mo)</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </>
                       )}

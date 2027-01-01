@@ -1223,10 +1223,10 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
           <div className="flex flex-col items-center text-center space-y-4 py-2">
             <div className="space-y-1">
               <div className="text-[11px] font-mono uppercase tracking-wider text-[#566664] dark:text-slate-400">
-                Meaning Clue (বাংলা)
+                Meaning Clue (<span lang="bn">বাংলা</span>)
               </div>
               {currentWord.meaning_bn ? (
-                <div className="text-base sm:text-lg font-bold text-[#0E1F1E] dark:text-white">
+                <div lang="bn" className="text-base sm:text-lg font-bold text-[#0E1F1E] dark:text-white">
                   {currentWord.meaning_bn}
                 </div>
               ) : (
@@ -1538,7 +1538,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                   <Lightbulb className="w-3.5 h-3.5 text-[#F4A62A] shrink-0" />
                   <span>Memory Trick: {currentWord.memoryTrick}</span>
                 </div>
-                <p className="text-[#566664] dark:text-slate-300 pl-5 leading-relaxed">
+                <p lang="bn" className="text-[#566664] dark:text-slate-300 pl-5 leading-relaxed">
                   {currentWord.memoryTrick_bn}
                 </p>
               </div>
@@ -1772,7 +1772,7 @@ export const SpellingLabPage: React.FC<SpellingLabPageProps> = ({
                       Avoid: <span className="line-through">{item.commonError}</span>
                     </div>
                     {item.meaning_bn && (
-                      <div className="text-[11px] text-[#566664] dark:text-slate-400 truncate">
+                      <div lang="bn" className="text-[11px] text-[#566664] dark:text-slate-400 truncate">
                         {item.meaning_bn}
                       </div>
                     )}

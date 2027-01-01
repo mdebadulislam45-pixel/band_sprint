@@ -142,8 +142,10 @@ describe('Phase E — privacy, subscription, dead code', () => {
   });
 
   it('manifest and footer no longer say labs', () => {
-    assert.doesNotMatch(read('public/manifest.webmanifest'), /labs/);
+    // Manifest generated from vite.config.ts; public duplicate gone.
+    assert.equal(fs.existsSync(path.join(root, 'public/manifest.webmanifest')), false);
     assert.doesNotMatch(read('vite.config.ts'), /Writing labs/);
+    assert.doesNotMatch(read('vite.config.ts'), /description:\s*\n?\s*'[^']*labs/);
   });
 
   it('only one primary Open Daily Sprint CTA on Home', () => {

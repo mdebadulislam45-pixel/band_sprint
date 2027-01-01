@@ -111,10 +111,19 @@ test('distinct voices: live voice, studio speaker, studio gemini voice, config h
   assert.equal(new Set(SPEAKING_PARTNERS.map((p) => p.liveVoice)).size, 9);
   assert.equal(new Set(SPEAKING_PARTNERS.map((p) => p.speakerId)).size, 9);
   assert.equal(new Set(SPEAKING_PARTNERS.map((p) => partnerVoiceConfigHash(p))).size, 9);
-  const studio = new Map(PROFESSIONAL_STUDIO_VOICES.map((v: any) => [v.speakerId, v.geminiVoice]));
-  const studioVoices = SPEAKING_PARTNERS.map((p) => studio.get(p.speakerId));
-  assert.ok(studioVoices.every(Boolean), `every partner speakerId resolves in studio voices: ${studioVoices}`);
-  assert.equal(new Set(studioVoices).size, 9, `studio voices distinct: ${studioVoices}`);
+  // Partner speakerIds are legacy server-registry ids (speaker_04…),
+  // not the 12-persona client studio roster (voice_v2_*). Preview/Hear
+  // resolves server-side, so alignment is partner liveVoice == the
+  // server character's voiceName for that speakerId.
+  const server = readFileSync(new URL('../../../server.ts', import.meta.url), 'utf8');
+  const serverVoices = SPEAKING_PARTNERS.map((p) => {
+    const m = server.match(new RegExp(`id: '${p.speakerId}',[\\s\\S]{0,900}?voiceName: '([A-Za-z]+)'`));
+    assert.ok(m, `${p.id} speaker ${p.speakerId} resolves in server registry`);
+    return m[1];
+  });
+  assert.deepEqual(serverVoices, SPEAKING_PARTNERS.map((p) => p.liveVoice),
+    'preview voice equals live-call voice per partner');
+  assert.equal(new Set(serverVoices).size, 9, `partner voices distinct: ${serverVoices}`);
 });
 
 test('voice mismatch warns, match is silent', () => {

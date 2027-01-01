@@ -362,7 +362,7 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
             {/* Meaning & Bangla Meaning Block */}
             <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-300 text-slate-900 space-y-1.5 shadow-2xs font-bengali">
               <div className="text-[11px] font-mono font-bold uppercase text-amber-800">
-                Meaning (অর্থ)
+                Meaning (<span lang="bn">অর্থ</span>)
               </div>
               <BanglaText as="div" className="text-base sm:text-lg font-bold text-slate-950 font-bengali leading-snug">
                 {activeIdiom.banglaMeaning}
@@ -375,7 +375,7 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
             {/* Practical Speaking Situation */}
             <div className="space-y-1.5 font-bengali">
               <div className="text-[11px] font-mono font-bold uppercase text-slate-400 font-sans">
-                When & Where to Use (ব্যবহারের পরিস্থিতি)
+                When & Where to Use (<span lang="bn">ব্যবহারের পরিস্থিতি</span>)
               </div>
               <div className="p-3.5 rounded-2xl bg-indigo-50/60 border border-indigo-200 text-xs sm:text-sm text-indigo-950 font-medium leading-relaxed font-bengali">
                 {activeIdiom.banglaExplanation ||
@@ -422,7 +422,7 @@ export const IdiomsView: React.FC<IdiomsViewProps> = ({
             <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 space-y-1">
               <div className="flex items-center gap-1.5 font-bold text-rose-700">
                 <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                <span>Examiner Caution / সতর্কতা</span>
+                <span>Examiner Caution / <span lang="bn">সতর্কতা</span></span>
               </div>
               <p className="text-[11px] leading-relaxed">
                 Use in <strong>IELTS Speaking Parts 1 & 2</strong> to demonstrate idiomatic fluency. Avoid using in Academic Writing Task 1 reports or formal essays.

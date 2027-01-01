@@ -187,8 +187,8 @@ export const VocabCardView: React.FC<VocabCardViewProps> = ({
 
               {card.banglaPronunciation && (
                 <div className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-purple-50 text-purple-800 text-xs font-semibold border border-purple-200 font-bengali">
-                  <span>উচ্চারণ:</span>
-                  <span className="font-bold">[{card.banglaPronunciation}]</span>
+                  <span lang="bn">উচ্চারণ:</span>
+                  <span className="font-bold">[<span lang="bn">{card.banglaPronunciation}</span>]</span>
                 </div>
               )}
 
@@ -273,7 +273,7 @@ export const VocabCardView: React.FC<VocabCardViewProps> = ({
             <div className="space-y-3.5 my-auto py-3">
               {/* Meaning Block */}
               <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-slate-900 space-y-1 shadow-2xs">
-                <div className="text-[11px] font-mono font-bold uppercase text-amber-800">
+                <div lang="bn" className="text-[11px] font-mono font-bold uppercase text-amber-800">
                   বাংলা অর্থ ও সংজ্ঞা
                 </div>
                 <div lang="bn" className="text-base font-extrabold text-slate-900 font-bengali leading-snug">{card.banglaMeaning}</div>

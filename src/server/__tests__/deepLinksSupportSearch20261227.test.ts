@@ -132,7 +132,7 @@ test("global search: 'voice' finds voice studio/profile via keywords and path", 
   assert.match(modal, /cmd_voice_studio/);
   assert.match(modal, /keywords: r\.keywords \|\| ''/);
   assert.match(modal, /path: r\.path/);
-  assert.match(modal, /queryTokens\.every/);
+  assert.match(modal, /searchTokensMatch\(haystack, queryTokens\)/); // token match extracted to globalSearchVocab
 
   const searchable = SEARCHABLE_ROUTES.map(
     (r) => `${r.title} ${r.path} ${r.keywords || ''}`.toLowerCase()

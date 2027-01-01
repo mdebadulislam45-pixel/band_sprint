@@ -103,12 +103,12 @@ describe('phase2 mobile/motion: header mute, sheets, 44px, radii', () => {
     assert.doesNotMatch(modal, /min-h-\[34px\]/);
   });
 
-  it('craft layer radii are the 8/14/999 scale with sheet/touch utilities', () => {
+  it('craft layer radii are the 8/10/999 scale with sheet/touch utilities', () => {
     const css = read('src/index.css');
     for (const token of [
       '--bs-radius-sm: 8px',
       '--bs-radius-control: 8px',
-      '--bs-radius-panel: 14px',
+      '--bs-radius-panel: 10px', // panel radius tightened 14 -> 10 in craft layer
       '--bs-radius-pill: 999px',
       '.bs-rounded-control',
       '.bs-touch',

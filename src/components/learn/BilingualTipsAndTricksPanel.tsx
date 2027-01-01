@@ -118,7 +118,7 @@ export const BilingualTipsAndTricksPanel: React.FC<BilingualTipsAndTricksPanelPr
             </h2>
           )}
           {showBn && (
-            <p className="text-xs sm:text-sm font-semibold text-[#0F4C45] dark:text-[#7CD4C4]">
+            <p lang="bn" className="text-xs sm:text-sm font-semibold text-[#0F4C45] dark:text-[#7CD4C4]">
               {titleBn}
             </p>
           )}
@@ -258,7 +258,7 @@ export const BilingualTipsAndTricksPanel: React.FC<BilingualTipsAndTricksPanelPr
                       </span>
                     )}
                     {showBn && (
-                      <span className="block text-xs sm:text-sm font-bold text-[#0F4C45] dark:text-[#4DB6A4] leading-snug">
+                      <span lang="bn" className="block text-xs sm:text-sm font-bold text-[#0F4C45] dark:text-[#4DB6A4] leading-snug">
                         {item.titleBn}
                       </span>
                     )}
@@ -279,7 +279,7 @@ export const BilingualTipsAndTricksPanel: React.FC<BilingualTipsAndTricksPanelPr
                     {showBn && (
                       <p className="text-[#2C3E3C] dark:text-[#C8D8D5] flex items-start gap-2">
                         <CheckCircle2 className="w-3.5 h-3.5 text-[#0F4C45] dark:text-[#4DB6A4] shrink-0 mt-0.5" />
-                        <span>{item.tipBn}</span>
+                        <span lang="bn">{item.tipBn}</span>
                       </p>
                     )}
                   </div>
@@ -292,17 +292,17 @@ export const BilingualTipsAndTricksPanel: React.FC<BilingualTipsAndTricksPanelPr
                       <AlertTriangle className="w-3 h-3 shrink-0" />
                       <span>
                         {showEn && showBn
-                          ? 'Common Trap · সাধারণ ভুল'
+                          ? <>{"Common Trap · "}<span lang="bn">সাধারণ ভুল</span></>
                           : showEn
                             ? 'Common Trap'
-                            : 'সাধারণ ভুল'}
+                            : <span lang="bn">সাধারণ ভুল</span>}
                       </span>
                     </div>
                     {showEn && (
                       <p className="text-[#0E1F1E] dark:text-[#EEF3F1] leading-relaxed">{item.trapEn}</p>
                     )}
                     {showBn && (
-                      <p className="text-[#564018] dark:text-[#FDE68A] leading-relaxed">{item.trapBn}</p>
+                      <p lang="bn" className="text-[#564018] dark:text-[#FDE68A] leading-relaxed">{item.trapBn}</p>
                     )}
                   </div>
 
@@ -315,8 +315,8 @@ export const BilingualTipsAndTricksPanel: React.FC<BilingualTipsAndTricksPanelPr
                     )}
                     {showBn && (
                       <p>
-                        <strong className="text-[#0F4C45] dark:text-[#7CD4C4]">উদাহরণ: </strong>
-                        {item.exampleBn}
+                        <strong lang="bn" className="text-[#0F4C45] dark:text-[#7CD4C4]">উদাহরণ: </strong>
+                        <span lang="bn">{item.exampleBn}</span>
                       </p>
                     )}
                   </div>

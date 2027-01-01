@@ -32,7 +32,7 @@ test('Gen-Z layer is app-wide with hard stops, no cursor follower', () => {
     'bs-nav-pop', 'bs-progress-shine', '::selection'
   ]) assert.ok(css.includes(marker), marker);
   // Hard stops cover the new layer.
-  assert.ok(css.lastIndexOf('prefers-reduced-motion') < css.lastIndexOf('.bs-scroll-progress { display: none'));
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\{ \.bs-scroll-progress \{ display: none/);
   assert.match(css, /\.bandsprint-reduce-motion \.bs-scroll-progress \{ display: none/);
   assert.match(css, /\.bs-exam-quiet \.bs-scroll-progress/);
   assert.doesNotMatch(css, /bs-cursor-follower/);

@@ -120,8 +120,8 @@ export const VaultFlashQuizModal: React.FC<VaultFlashQuizModalProps> = ({
                 </div>
                 {currentItem.trapExplanationBn && (
                   <div className="text-xs text-[#566664] dark:text-slate-300 font-bengali">
-                    <span className="font-bold text-[#0F4C45] dark:text-[#F4A62A]">বাংলা টিপস: </span>
-                    {currentItem.trapExplanationBn}
+                    <span lang="bn" className="font-bold text-[#0F4C45] dark:text-[#F4A62A]">বাংলা টিপস: </span>
+                    <span lang="bn">{currentItem.trapExplanationBn}</span>
                   </div>
                 )}
                 

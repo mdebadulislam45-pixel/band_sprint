@@ -88,7 +88,7 @@ export const QuestionTypeBanglaGuide: React.FC<QuestionTypeBanglaGuideProps> = (
             IELTS Question Type Breakdown · L · R · W · S
           </div>
           <h2 className="font-display text-lg sm:text-xl font-bold text-[#0E1F1E] dark:text-white">
-            Every Question Type Explained (English + Optional বাংলা Layer)
+            Every Question Type Explained (English + Optional <span lang="bn">বাংলা</span> Layer)
           </h2>
           <p className="text-xs text-[#566664] dark:text-slate-400 leading-relaxed">
             Review what each official question type asks, worked examples, and an optional Bangla explanation layer highlighting common mistakes made by Bangladeshi candidates.

@@ -399,7 +399,7 @@ export const MistakeRescueSession: React.FC<MistakeRescueSessionProps> = ({
               </div>
               {currentItem.hintBn && (
                 <div className="font-semibold text-[#0F4C45] dark:text-[#7CD4C4]">
-                  বাংলা নোট: {currentItem.hintBn}
+                  <span lang="bn">বাংলা নোট</span>: <span lang="bn">{currentItem.hintBn}</span>
                 </div>
               )}
               <p className="text-[#384543] dark:text-[#C5D5D2] leading-relaxed">

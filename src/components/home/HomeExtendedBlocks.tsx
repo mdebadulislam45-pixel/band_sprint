@@ -702,7 +702,7 @@ export const HomeExtendedBlocks: React.FC<HomeExtendedBlocksProps> = ({
             {wordOfTheDay.meaning}
           </p>
           {wordOfTheDay.bangla && (
-            <p className="text-xs font-medium text-[#0F4C45] dark:text-[#1F8A70] leading-relaxed">
+            <p lang="bn" className="text-xs font-medium text-[#0F4C45] dark:text-[#1F8A70] leading-relaxed">
               {wordOfTheDay.bangla}
             </p>
           )}

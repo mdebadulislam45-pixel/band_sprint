@@ -473,7 +473,7 @@ export const SmartDailyCardTrainer: React.FC<SmartDailyCardTrainerProps> = ({
           {quizMode === 'choice' ? (
             <>
               <div className="text-xs font-medium text-[#566664] dark:text-slate-400">
-                Choose the accurate বাংলা meaning for this IELTS expression
+                Choose the accurate <span lang="bn">বাংলা</span> meaning for this IELTS expression
               </div>
               <h3 className="font-display text-2xl sm:text-3xl font-bold text-[#0E1F1E] dark:text-white tracking-tight">
                 {currentItem.term}
@@ -497,9 +497,9 @@ export const SmartDailyCardTrainer: React.FC<SmartDailyCardTrainerProps> = ({
           ) : quizMode === 'recall' ? (
             <>
               <div className="text-xs font-medium text-[#566664] dark:text-slate-400">
-                Listen and read the বাংলা meaning — recall and type the English term
+                Listen and read the <span lang="bn">বাংলা</span> meaning — recall and type the English term
               </div>
-              <h3 className="text-xl sm:text-2xl font-bold text-[#0E1F1E] dark:text-white">
+              <h3 lang="bn" className="text-xl sm:text-2xl font-bold text-[#0E1F1E] dark:text-white">
                 {currentItem.banglaMeaning}
               </h3>
               <p className="text-xs sm:text-sm text-[#566664] dark:text-slate-300 leading-relaxed">
@@ -522,7 +522,7 @@ export const SmartDailyCardTrainer: React.FC<SmartDailyCardTrainerProps> = ({
                   className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
-                  <span>বাংলা অডিও</span>
+                  <span lang="bn">বাংলা অডিও</span>
                 </button>
               </div>
             </>
@@ -535,7 +535,7 @@ export const SmartDailyCardTrainer: React.FC<SmartDailyCardTrainerProps> = ({
                 “{clozeData.text}”
               </p>
               <div className="text-xs font-semibold text-[#0F4C45] dark:text-[#6EE7B7]">
-                বাংলা clue: {currentItem.banglaMeaning}
+                <span lang="bn">বাংলা</span> clue: <span lang="bn">{currentItem.banglaMeaning}</span>
               </div>
             </>
           )}
@@ -654,7 +654,7 @@ export const SmartDailyCardTrainer: React.FC<SmartDailyCardTrainerProps> = ({
                     {currentItem.term}
                   </div>
                   <div className="text-xs font-semibold text-[#0E1F1E] dark:text-slate-200">
-                    বাংলা: {currentItem.banglaMeaning}
+                    <span lang="bn">বাংলা</span>: <span lang="bn">{currentItem.banglaMeaning}</span>
                   </div>
                 </div>
               </div>
@@ -802,7 +802,7 @@ export const SmartDailyCardTrainer: React.FC<SmartDailyCardTrainerProps> = ({
                   <div className="font-semibold text-sm text-[#0E1F1E] dark:text-white truncate">
                     {showPlain ? item.term : maskTermPreview(item.term)}
                   </div>
-                  <div className="text-xs text-[#566664] dark:text-slate-300 truncate">
+                  <div lang="bn" className="text-xs text-[#566664] dark:text-slate-300 truncate">
                     {item.banglaMeaning}
                   </div>
                 </div>

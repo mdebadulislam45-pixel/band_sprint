@@ -842,9 +842,9 @@ export const ContextualAITutor: React.FC<ContextualAITutorProps> = ({
                   {/* Bangla Meaning */}
                   <div className="p-2.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-800/50 text-xs text-indigo-950 dark:text-indigo-200 font-semibold">
                     <span className="text-[10px] font-mono uppercase font-bold text-indigo-600 dark:text-indigo-400 block mb-0.5">
-                      বাংলা অর্থ (Meaning):
+                      <span lang="bn">বাংলা অর্থ</span> (Meaning):
                     </span>
-                    {currentLexiconItem.banglaMeaning}
+                    <span lang="bn">{currentLexiconItem.banglaMeaning}</span>
                   </div>
 
                   {/* Practice Band 9 Example */}
@@ -1025,10 +1025,10 @@ export const ContextualAITutor: React.FC<ContextualAITutorProps> = ({
                           {/* Bengali Memory Tip */}
                           {m.data.bengaliTip && (
                             <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 text-[11px] text-emerald-900 dark:text-emerald-200">
-                              <span className="font-bold block text-[10px] uppercase font-mono text-emerald-700 dark:text-emerald-400 mb-0.5">
+                              <span lang="bn" className="font-bold block text-[10px] uppercase font-mono text-emerald-700 dark:text-emerald-400 mb-0.5">
                                 সহজ বাংলা টিপস:
                               </span>
-                              <p>{m.data.bengaliTip}</p>
+                              <p lang="bn">{m.data.bengaliTip}</p>
                             </div>
                           )}
 

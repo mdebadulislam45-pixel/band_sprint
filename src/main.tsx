@@ -8,7 +8,15 @@ const LegalPage = lazy(() =>
 );
 import { ThemeProvider } from './context/ThemeContext';
 import './index.css';
-import './styles/barnabyPhysics.css';
+// Perf (2027-01-01): barnabyPhysics.css (5.1KB) is NOT imported here
+// any more — its only live class (.barnaby-spark-accent, BarnabyCrest)
+// is inlined in index.css; the rest was dead classes.
+// Activate the preloaded font stylesheet (see index.html #bs-fonts):
+// fetched in parallel with the shell, applied now without ever
+// blocking first paint on Google Fonts.
+if (typeof document !== 'undefined') {
+  document.getElementById('bs-fonts')?.setAttribute('rel', 'stylesheet');
+}
 // Capture beforeinstallprompt at entry: install UI lives in lazy chunks,
 // and Chrome fires the event once — a late listener loses real install.
 import './components/common/pwaInstall';

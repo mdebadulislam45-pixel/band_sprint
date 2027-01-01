@@ -86,16 +86,16 @@ export const Task1Visualizer: React.FC<Task1VisualizerProps> = ({ onShowToast })
                   {guide.title}
                 </div>
                 <p>
-                  <strong>প্রশ্নে কী চাওয়া হয়: </strong>
-                  {guide.bangla.whatItAsks}
+                  <strong lang="bn">প্রশ্নে কী চাওয়া হয়: </strong>
+                  <span lang="bn">{guide.bangla.whatItAsks}</span>
                 </p>
                 <p>
-                  <strong className="text-[#9B6314] dark:text-[#F4A62A]">সাধারণ ভুল: </strong>
-                  {guide.bangla.bdMistake}
+                  <strong lang="bn" className="text-[#9B6314] dark:text-[#F4A62A]">সাধারণ ভুল: </strong>
+                  <span lang="bn">{guide.bangla.bdMistake}</span>
                 </p>
                 <p>
-                  <strong>উদাহরণ: </strong>
-                  {guide.bangla.example}
+                  <strong lang="bn">উদাহরণ: </strong>
+                  <span lang="bn">{guide.bangla.example}</span>
                 </p>
               </div>
             ))}

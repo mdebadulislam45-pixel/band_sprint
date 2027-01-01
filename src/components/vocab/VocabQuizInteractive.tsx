@@ -146,7 +146,7 @@ export const VocabQuizInteractive: React.FC<VocabQuizInteractiveProps> = ({
               "{maskedSentence}"
             </div>
             <div className="text-xs font-bold text-indigo-700 pt-1">
-              Hint: বাংলা অর্থ — {card.banglaMeaning}
+              Hint: <span lang="bn">বাংলা অর্থ</span> — <span lang="bn">{card.banglaMeaning}</span>
             </div>
           </>
         )}

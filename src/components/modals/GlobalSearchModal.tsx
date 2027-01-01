@@ -608,7 +608,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                             {item.category}
                           </span>
                         </div>
-                        <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium truncate mt-0.5">
+                        <div lang="bn" className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium truncate mt-0.5">
                           {item.banglaMeaning}
                         </div>
                       </div>
@@ -651,7 +651,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                 No matching tools or vocabulary found for "{query}".
               </div>
               <p className="text-[11px] text-slate-400 max-w-xs mx-auto">
-                Try "listening", "speaking", "collocations", or a Bangla meaning like "কমানো".
+                Try "listening", "speaking", "collocations", or a Bangla meaning like "<span lang="bn">কমানো</span>".
               </p>
             </div>
           )}

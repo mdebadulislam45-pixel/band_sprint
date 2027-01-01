@@ -5,6 +5,7 @@ import { soundManager } from '../../utils/audioEffects';
 import { BandSprintLogo } from '../common/BandSprintLogo';
 import { firebaseSyncService } from '../../services/firebaseSyncService';
 import { getCurrentUser } from '../../utils/userStorage';
+import { useModalDialog } from '../common/useModalDialog';
 
 interface GoogleAuthModalProps {
   isOpen: boolean;
@@ -21,6 +22,12 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
 }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // Escape, focus trap, initial + return focus, scroll lock. Escape is
+  // ignored while sign-in is in flight, matching the backdrop guard.
+  const dialogRef = useModalDialog({
+    isOpen,
+    onClose: () => { if (!isLoading) onClose(); },
+  });
 
   if (!isOpen) return null;
 
@@ -75,6 +82,8 @@ export const GoogleAuthModal: React.FC<GoogleAuthModalProps> = ({
         onClick={(e) => {
           if (e.target === e.currentTarget && !isLoading) onClose();
         }}
+        ref={dialogRef}
+        tabIndex={-1}
         className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md"
         role="dialog"
         aria-modal="true"

@@ -23,6 +23,7 @@ import { AudioPlaybackWaveform } from '../audio/AudioPlaybackWaveform';
 import { LexicalTopicPackGrid, LexicalTopicPack, LexicalIconKey } from './LexicalTopicPackGrid';
 import { LexicalAudioToolbar } from './LexicalAudioToolbar';
 import { plural } from '../../utils/studentNumbers';
+import { useModalDialog } from '../common/useModalDialog';
 
 interface PhrasesViewProps {
   phrases: VocabCard[];
@@ -258,6 +259,12 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
     voice.stop();
     setModalPhrase(null);
   };
+  // Phrase-detail dialog: Escape, focus trap, initial + return focus,
+  // scroll lock. Escape takes the same path as the close button.
+  const phraseDialogRef = useModalDialog({
+    isOpen: modalPhrase !== null,
+    onClose: closeModal,
+  });
 
   if (!hasOpenedPack && !searchQuery.trim() && selectedObjective === 'All') {
     return (
@@ -589,8 +596,11 @@ export const PhrasesView: React.FC<PhrasesViewProps> = ({
           className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fade-in"
         >
           <div
+            ref={phraseDialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
+            aria-label="Phrase details"
             onClick={(e) => e.stopPropagation()}
             className="bg-white rounded-3xl max-w-lg w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-4 shadow-2xl border-2 border-slate-200 relative animate-fade-in text-slate-900"
           >

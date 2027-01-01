@@ -409,7 +409,7 @@ export const CommunityPage: React.FC<Props> = ({ user, onNavigate, onShowToast }
             </select>
           </label>
           <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-            Interface language / ইন্টারফেসের ভাষা
+            Interface language / <span lang="bn">ইন্টারফেসের ভাষা</span>
             <select value={a11y.uiLanguage}
               onChange={(e) => updateA11y({ ...a11y, uiLanguage: e.target.value as 'en' | 'bn' })}
               className="mt-1 block w-full min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent px-3 text-sm" aria-label="Interface language">

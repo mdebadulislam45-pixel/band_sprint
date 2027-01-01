@@ -288,19 +288,19 @@ export const ModelAnswersPage: React.FC<ModelAnswersPageProps> = ({ onBack, onSh
                 className="rounded-2xl bg-[#FEF6E8]/75 border border-[#F4A62A]/50 p-3.5 space-y-1.5 text-xs text-[#0E1F1E] leading-relaxed"
               >
                 <div className="font-mono font-bold text-[11px] uppercase text-[#0F4C45]">
-                  বাংলা ব্যাখ্যা · {match.title}
+                  <span lang="bn">বাংলা ব্যাখ্যা</span> · {match.title}
                 </div>
                 <p>
-                  <strong>প্রশ্নে কী চাওয়া হয়: </strong>
-                  {match.bangla.whatItAsks}
+                  <strong lang="bn">প্রশ্নে কী চাওয়া হয়: </strong>
+                  <span lang="bn">{match.bangla.whatItAsks}</span>
                 </p>
                 <p>
-                  <strong className="text-[#9B6314]">বাংলাদেশী শিক্ষার্থীদের সাধারণ ভুল: </strong>
-                  {match.bangla.bdMistake}
+                  <strong lang="bn" className="text-[#9B6314]">বাংলাদেশী শিক্ষার্থীদের সাধারণ ভুল: </strong>
+                  <span lang="bn">{match.bangla.bdMistake}</span>
                 </p>
                 <p>
-                  <strong>উদাহরণ: </strong>
-                  {match.bangla.example}
+                  <strong lang="bn">উদাহরণ: </strong>
+                  <span lang="bn">{match.bangla.example}</span>
                 </p>
               </div>
             );
@@ -490,7 +490,7 @@ export const ModelAnswersPage: React.FC<ModelAnswersPageProps> = ({ onBack, onSh
                     {vocab.word}
                   </div>
                   <div className="text-purple-800 font-bold">
-                    🇧🇩 {vocab.meaning_bn}
+                    🇧🇩 <span lang="bn">{vocab.meaning_bn}</span>
                   </div>
                   <p className="text-slate-600 text-[11px] leading-relaxed">
                     {vocab.definition}

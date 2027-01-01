@@ -592,7 +592,7 @@ export const SpeakingShadowingDrill: React.FC<SpeakingShadowingDrillProps> = ({
             {pronunciationAudit.claritySummaryBn && (
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <p className="text-[#0F4C45] dark:text-[#6EE7B7] font-medium leading-relaxed flex-1 min-w-[200px]">
-                  <strong>বাংলা উচ্চারণ বিশ্লেষণ:</strong> {pronunciationAudit.claritySummaryBn}
+                  <strong lang="bn">বাংলা উচ্চারণ বিশ্লেষণ:</strong> <span lang="bn">{pronunciationAudit.claritySummaryBn}</span>
                 </p>
                 <button
                   type="button"
@@ -607,7 +607,7 @@ export const SpeakingShadowingDrill: React.FC<SpeakingShadowingDrillProps> = ({
                   aria-label="Listen to Bangla pronunciation analysis"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
-                  <span>শুনুন (বাংলা)</span>
+                  <span lang="bn">শুনুন (বাংলা)</span>
                 </button>
               </div>
             )}
@@ -646,7 +646,7 @@ export const SpeakingShadowingDrill: React.FC<SpeakingShadowingDrillProps> = ({
                       <p className="text-[11px] text-[#566664] dark:text-slate-300">
                         {item.observedIssue}
                       </p>
-                      <p className="text-[11px] text-[#0F4C45] dark:text-[#6EE7B7] font-medium">
+                      <p lang="bn" className="text-[11px] text-[#0F4C45] dark:text-[#6EE7B7] font-medium">
                         {item.fixTipBn}
                       </p>
                       <button
@@ -716,7 +716,7 @@ export const SpeakingShadowingDrill: React.FC<SpeakingShadowingDrillProps> = ({
 
           <div className="p-3 rounded-xl bg-white dark:bg-[#11201E] border border-[#1F8A70]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
             <p className="text-[#0F4C45] dark:text-[#6EE7B7] font-medium leading-relaxed flex-1">
-              <strong>বাংলা কোচ:</strong> {analysis.banglaFeedback}
+              <strong lang="bn">বাংলা কোচ:</strong> <span lang="bn">{analysis.banglaFeedback}</span>
             </p>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -727,7 +727,7 @@ export const SpeakingShadowingDrill: React.FC<SpeakingShadowingDrillProps> = ({
                 aria-label="Listen to Bangla Coach feedback"
               >
                 <Volume2 className="w-3.5 h-3.5" />
-                <span>শুনুন</span>
+                <span lang="bn">শুনুন</span>
               </button>
               <button
                 type="button"

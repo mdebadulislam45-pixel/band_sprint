@@ -756,7 +756,7 @@ export const PronunciationDrillStudio: React.FC<PronunciationDrillStudioProps> =
               <p className="text-xs text-[#0E1F1E] dark:text-[#EEF3F1] leading-relaxed">
                 {currentItem.tipEn}
               </p>
-              <p className="text-xs text-[#384543] dark:text-slate-300 leading-relaxed pt-2 border-t border-[#D3DDDA] dark:border-[#1F8A70]/25 font-sans">
+              <p lang="bn" className="text-xs text-[#384543] dark:text-slate-300 leading-relaxed pt-2 border-t border-[#D3DDDA] dark:border-[#1F8A70]/25 font-sans">
                 {currentItem.tipBn}
               </p>
             </div>

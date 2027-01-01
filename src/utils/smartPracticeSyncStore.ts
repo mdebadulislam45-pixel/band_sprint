@@ -16,6 +16,12 @@ import {
   sanitizeLastPaperSelection,
   loadLastPaperSelection,
   saveLastPaperSelection,
+  PaperDraftTombstones,
+  sanitizePaperDraftTombstones,
+  mergePaperDraftTombstones,
+  applyPaperDraftTombstones,
+  loadPaperDraftTombstones,
+  writePaperDraftTombstones,
 } from './smartTestProgress';
 import {
   TYPE_WISE_STATS_KEY,
@@ -37,6 +43,8 @@ export interface SmartPracticeSyncState {
   typeWiseStats: Partial<Record<DrillQuestionTypeId, TypeWiseStatEntry>>;
   sm2Records: Record<string, Sm2ReviewRecord>;
   paperDrafts: Record<string, PracticePaperDraft>;
+  /** Cleared paper drafts (key -> deletedAt); absent on legacy payloads. */
+  paperDraftTombstones?: PaperDraftTombstones;
   lastSelection: LastPaperSelection | null;
   updatedAt: number;
 }
@@ -161,7 +169,11 @@ export function sanitizeSmartPracticeState(raw: unknown): SmartPracticeSyncState
     }
   }
 
-  const paperDrafts = sanitizeDraftMap(src.paperDrafts);
+  const paperDraftTombstones = sanitizePaperDraftTombstones(src.paperDraftTombstones);
+  const paperDrafts = applyPaperDraftTombstones(
+    sanitizeDraftMap(src.paperDrafts),
+    paperDraftTombstones
+  );
   const lastSelection = sanitizeLastPaperSelection(src.lastSelection);
 
   return {
@@ -170,6 +182,7 @@ export function sanitizeSmartPracticeState(raw: unknown): SmartPracticeSyncState
     typeWiseStats,
     sm2Records,
     paperDrafts,
+    ...(Object.keys(paperDraftTombstones).length > 0 ? { paperDraftTombstones } : {}),
     lastSelection,
     updatedAt: Math.max(0, Number(src.updatedAt) || 0),
   };
@@ -184,6 +197,7 @@ export function loadSmartPracticeState(): SmartPracticeSyncState {
   );
   const sm2Records = readJson<Record<string, Sm2ReviewRecord>>(SM2_STORAGE_KEY, {});
   const paperDrafts = loadPracticePaperDrafts();
+  const paperDraftTombstones = loadPaperDraftTombstones();
   const lastSelection = loadLastPaperSelection();
   return sanitizeSmartPracticeState({
     practiceAttempts,
@@ -191,6 +205,7 @@ export function loadSmartPracticeState(): SmartPracticeSyncState {
     typeWiseStats,
     sm2Records,
     paperDrafts,
+    paperDraftTombstones,
     lastSelection,
     updatedAt: Date.now(),
   });
@@ -274,7 +289,14 @@ export function mergeSmartPracticeState(
       mergedDraftsRaw[k] = (r || l)!;
     }
   }
-  const paperDrafts = sanitizeDraftMap(mergedDraftsRaw);
+  const paperDraftTombstones = mergePaperDraftTombstones(
+    local.paperDraftTombstones ?? {},
+    remote.paperDraftTombstones ?? {}
+  );
+  const paperDrafts = applyPaperDraftTombstones(
+    sanitizeDraftMap(mergedDraftsRaw),
+    paperDraftTombstones
+  );
 
   let lastSelection: LastPaperSelection | null = null;
   if (local.lastSelection && remote.lastSelection) {
@@ -292,6 +314,7 @@ export function mergeSmartPracticeState(
     typeWiseStats,
     sm2Records,
     paperDrafts,
+    ...(Object.keys(paperDraftTombstones).length > 0 ? { paperDraftTombstones } : {}),
     lastSelection,
     updatedAt: Math.max(local.updatedAt, remote.updatedAt),
   };
@@ -306,6 +329,11 @@ export function saveSmartPracticeState(
   writeJson(BYOB_ATTEMPTS_KEY, clean.byobAttempts);
   writeJson(TYPE_WISE_STATS_KEY, clean.typeWiseStats);
   writeJson(SM2_STORAGE_KEY, clean.sm2Records);
+  if (clean.paperDraftTombstones) {
+    writePaperDraftTombstones(
+      mergePaperDraftTombstones(loadPaperDraftTombstones(), clean.paperDraftTombstones)
+    );
+  }
   writePracticePaperDraftsMap(clean.paperDrafts, { silent: true });
   if (clean.lastSelection) {
     saveLastPaperSelection(clean.lastSelection, { silent: true });

@@ -2110,7 +2110,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
                 </p>
                 <p className="text-xs font-medium text-rose-800 dark:text-rose-300 leading-relaxed pt-2 border-t border-rose-200/60 dark:border-rose-800/60">
                   {evaluationReport.feedbackBn ||
-                    'পর্যাপ্ত শব্দ শনাক্ত করা যায়নি (কমপক্ষে ৫টি শব্দ প্রয়োজন)। অনুগ্রহ করে মাইক্রোফোন অন করে স্পষ্টভাবে কথা বলুন।'}
+                    <span lang="bn">পর্যাপ্ত শব্দ শনাক্ত করা যায়নি (কমপক্ষে ৫টি শব্দ প্রয়োজন)। অনুগ্রহ করে মাইক্রোফোন অন করে স্পষ্টভাবে কথা বলুন।</span>}
                 </p>
               </div>
 
@@ -3066,7 +3066,7 @@ export const VoiceExaminer: React.FC<VoiceExaminerProps> = ({
                   className="text-xs text-slate-600 hover:text-slate-900 font-semibold transition disabled:opacity-40 cursor-pointer min-h-[32px] px-2"
                   title="Toggle speech recognition language: English (en-GB) or Bangla/Banglish (bn-BD) practice"
                 >
-                  STT: {sttLanguage === 'bn-BD' ? 'বাংলা/Banglish' : 'EN-GB'}
+                  STT: {sttLanguage === 'bn-BD' ? <><span lang="bn">বাংলা</span>{"/Banglish"}</> : 'EN-GB'}
                 </button>
                 <button
                   onClick={handleRepeatQuestion}

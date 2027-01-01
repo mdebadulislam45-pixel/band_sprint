@@ -267,7 +267,7 @@ describe('Phase 5.5H.10E — Full Writing Candidate Journey & Submission Verific
   });
 
   it('6. verifies static MOCK_EXAM_SETS isolation without dynamic pollution', () => {
-    assert.equal(MOCK_EXAM_SETS.length, 5, 'Static MOCK_EXAM_SETS must remain exactly 5');
+    assert.equal(MOCK_EXAM_SETS.length, 6, 'Static MOCK_EXAM_SETS must remain exactly 6 (Mock 6 added 2026-12-30)');
     assert.ok(MOCK_EXAM_SETS.every(s => !s.id.startsWith('draft_')), 'No dynamic draft IDs in static exam sets');
   });
 });

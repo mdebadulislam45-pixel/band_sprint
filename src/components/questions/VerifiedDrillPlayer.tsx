@@ -25,7 +25,8 @@ import {
   Task1ChartData,
   VerifiedQuestionSet,
   VerifiedSubQuestion,
-  reportVerifiedQuestionIssue
+  reportVerifiedQuestionIssue,
+  drillQualityLabel
 } from '../../services/verifiedQuestionBankService';
 import { speakBritish, stopSpeech } from '../../utils/britishVoice';
 import { audioManager } from '../../services/AudioManager';
@@ -532,7 +533,7 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
               ) : (
                 <span className="inline-flex items-center gap-1 text-[#0F4C45] dark:text-[#7CD4C4] font-bold uppercase">
                   <ShieldCheck className="w-3.5 h-3.5" />
-                  Blind-Verified {drill?.qualityScore}/100
+                  {drillQualityLabel(drill)}
                 </span>
               )}
               <span className="text-[#566664] dark:text-[#96B0AC]">·</span>
@@ -683,7 +684,7 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
                 : 'Practice Session Completed'}
             </div>
             <p className="text-xs text-white/80">
-              Practice help: review the English + বাংলা explanations below and save any missed traps to your Mistake Vault. Explanations and model answers appear in Practice only — never inside a CD Exam Mock Test.
+              Practice help: review the English + <span lang="bn">বাংলা</span> explanations below and save any missed traps to your Mistake Vault. Explanations and model answers appear in Practice only — never inside a CD Exam Mock Test.
             </p>
           </div>
 
@@ -886,7 +887,7 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
           {!isPrivate && drill?.keyVocab && drill.keyVocab.length > 0 && (
             <div className="pt-3 border-t border-[#D3DDDA] dark:border-[#1E3330] space-y-2">
               <div className="text-[11px] font-mono uppercase tracking-wider font-bold text-[#566664] dark:text-[#96B0AC]">
-                High-Yield Band 8+ Vocabulary (EN + বাংলা)
+                High-Yield Band 8+ Vocabulary (EN + <span lang="bn">বাংলা</span>)
               </div>
               <ul className="space-y-1.5 text-xs text-[#0E1F1E] dark:text-[#EEF3F1]">
                 {drill.keyVocab.map((item, i) => (
@@ -1061,7 +1062,7 @@ export const VerifiedDrillPlayer: React.FC<VerifiedDrillPlayerProps> = ({
                       </p>
 
                       {q.explanationBn && (
-                        <p className="text-[#0F4C45] dark:text-[#7CD4C4] leading-relaxed bg-[#0F4C45]/5 dark:bg-[#0F4C45]/20 p-2 rounded-lg">
+                        <p lang="bn" className="text-[#0F4C45] dark:text-[#7CD4C4] leading-relaxed bg-[#0F4C45]/5 dark:bg-[#0F4C45]/20 p-2 rounded-lg">
                           <strong>বাংলা ব্যাখ্যা:</strong> {q.explanationBn}
                         </p>
                       )}

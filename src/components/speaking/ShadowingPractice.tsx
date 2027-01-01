@@ -955,7 +955,7 @@ export const ShadowingPractice: React.FC<ShadowingPracticeProps> = ({
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight flex items-center gap-2.5 flex-wrap">
               <span>Shadowing &amp; Pronunciation Studio</span>
               <span className="text-xs font-mono font-bold bg-[#F4A62A] text-[#0E1F1E] px-2.5 py-0.5 rounded-lg">
-                British RP · EN + বাংলা
+                British RP · EN + <span lang="bn">বাংলা</span>
               </span>
             </h1>
             <p className="text-xs sm:text-sm text-[#EEF3F1]/85 max-w-2xl leading-relaxed">
@@ -1015,7 +1015,7 @@ export const ShadowingPractice: React.FC<ShadowingPracticeProps> = ({
             }`}
           >
             <Volume2 className="w-4 h-4" />
-            <span>2. Pronunciation &amp; Minimal-Pair Drill (IPA + বাংলা)</span>
+            <span>2. Pronunciation &amp; Minimal-Pair Drill (IPA + <span lang="bn">বাংলা</span>)</span>
           </button>
         </div>
       </div>

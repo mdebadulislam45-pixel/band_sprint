@@ -247,7 +247,7 @@ export const AITutorWidget: React.FC<AITutorWidgetProps> = ({
                   <div className="p-2 rounded-lg bg-[#0F4C45]/5 dark:bg-[#0F4C45]/20 text-[11px] space-y-1">
                     <p>{m.quiz.explanationEn}</p>
                     <p className="text-[#0F4C45] dark:text-[#7CD4C4] font-bengali">
-                      <strong>বাংলা:</strong> {m.quiz.explanationBn}
+                      <strong lang="bn">বাংলা:</strong> <span lang="bn">{m.quiz.explanationBn}</span>
                     </p>
                   </div>
                 )}
@@ -256,7 +256,7 @@ export const AITutorWidget: React.FC<AITutorWidgetProps> = ({
 
             {m.bengaliTip && (
               <div className="text-[11px] p-2 rounded-lg bg-[#0F4C45]/5 dark:bg-[#0F4C45]/20 text-[#0F4C45] dark:text-[#9EBEB8] font-bengali">
-                <strong>বাংলা টিপস:</strong> {m.bengaliTip}
+                <strong lang="bn">বাংলা টিপস:</strong> <span lang="bn">{m.bengaliTip}</span>
               </div>
             )}
 

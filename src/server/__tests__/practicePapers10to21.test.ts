@@ -52,5 +52,5 @@ test('SSR smoke render succeeds for PracticePapers10to21Runner (Listening & Read
   );
   assert.ok(rHtml.includes('BandSprint Practice Library'));
   assert.ok(rHtml.includes('60:00'));
-  assert.ok(rHtml.includes('Check Full Paper'));
+  assert.ok(rHtml.includes('Check answers')); // current check-all label
 });

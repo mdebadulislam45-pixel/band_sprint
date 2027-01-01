@@ -116,7 +116,7 @@ describe('PDF Export & Bilingual IELTS Question Bank / Tips Expansion', () => {
     assert.match(panelHtml, /bilingual-tips-and-tricks-panel/);
     assert.match(panelHtml, /Catch Self-Corrections/);
     assert.match(panelHtml, /Self-Correction/);
-    assert.match(panelHtml, /Common Trap · সাধারণ ভুল/);
+    assert.match(panelHtml, /Common Trap · <span lang="bn">সাধারণ ভুল<\/span>/);
 
     const guideHtml = ReactDOMServer.renderToStaticMarkup(
       React.createElement(BanglaIELTSGuide, { onShowToast: () => {} })

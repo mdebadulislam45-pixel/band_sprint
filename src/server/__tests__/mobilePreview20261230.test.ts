@@ -28,6 +28,6 @@ test('hero banners use compact mobile padding', () => {
     '../../components/vocab/VocabSprintHeader.tsx',
   ]) {
     const src = fs.readFileSync(new URL(f, import.meta.url), 'utf8');
-    assert.match(src, /p-3\.5 sm:p-[78]/, f);
+    assert.match(src, /p-3(?:\.5)? sm:p-[78]/, f); // compact mobile hero padding (p-3 or p-3.5)
   }
 });

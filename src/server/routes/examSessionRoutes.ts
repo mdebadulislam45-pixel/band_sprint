@@ -28,9 +28,14 @@ import { serverDb } from '../db.ts';
  * stage length but never more — and issuance is idempotent per
  * (user, sessionId, stage) in the persisted store, so re-requesting
  * a token can never mint a later deadline for the same section.
- * Client adoption (request token on section entry, present it on
- * submit) is still pending; until then the client-side absolute
- * deadlines prevent refresh/sleep extension locally.
+ * Re-issuance is checked against the original setId/duration: a
+ * mismatch returns the ORIGINAL token flagged `conflict: true`
+ * (never a new deadline). New issuances are rate-limited per user
+ * (sliding window) so 1-second tokens cannot flood the store with
+ * rows retained for 24h (reaudit 2027-01-01 P1-5). The client
+ * requests a token on stage entry and presents it on transitions
+ * and final submit; a server past-deadline verdict excludes that
+ * stage from strict scoring (offline fallback stays labelled).
  */
 
 export const EXAM_SESSION_TOKEN_PREFIX = 'cde1';
@@ -54,6 +59,14 @@ export const EXAM_STAGE_MAX_DURATION_SEC: Record<ExamSessionStage, number> = {
 
 /** Max unexpired deadline issuances per user (session-id flood bound). */
 export const EXAM_SESSION_MAX_ACTIVE_PER_USER = 20;
+/**
+ * New-issuance flood bound: at most this many NEW deadline tokens
+ * per user per window. Idempotent re-issues do not count (refresh
+ * must always work); a normal mock needs 4, so 30/10min is generous
+ * for retakes while stopping 1s-token row flooding.
+ */
+export const EXAM_SESSION_ISSUANCE_RATE_MAX = 30;
+export const EXAM_SESSION_ISSUANCE_RATE_WINDOW_MS = 10 * 60_000;
 /** Issuance rows are kept this long past the deadline for verify/audit. */
 export const EXAM_SESSION_ISSUANCE_RETENTION_MS = 24 * 60 * 60_000;
 
@@ -270,6 +283,10 @@ export interface ExamDeadlineIssuance {
   token: string;
   iat: number;
   deadlineAt: number;
+  /** Set the deadline was issued for (absent on legacy rows). */
+  setId?: string | null;
+  /** Server-clamped duration issued (absent on legacy rows). */
+  durationSec?: number;
 }
 
 export interface ExamDeadlineStore {
@@ -315,12 +332,49 @@ export interface ExamSessionRouterDeps {
   now?: () => number;
   /** Injectable issuance store (defaults to the persisted serverDb). */
   store?: ExamDeadlineStore;
+  /** Injectable issuance rate limit (tests); defaults to the constants. */
+  issuanceRateLimit?: { max: number; windowMs: number };
 }
 
 export function createExamSessionRouter(deps: ExamSessionRouterDeps = {}) {
   const router = express.Router();
   const now = deps.now ?? (() => Date.now());
   const store = deps.store ?? dbExamDeadlineStore;
+  const rateMax = Math.max(1, Math.floor(deps.issuanceRateLimit?.max ?? EXAM_SESSION_ISSUANCE_RATE_MAX));
+  const rateWindowMs = Math.max(
+    1000,
+    Math.floor(deps.issuanceRateLimit?.windowMs ?? EXAM_SESSION_ISSUANCE_RATE_WINDOW_MS)
+  );
+  // Sliding window of NEW issuance times per subject (or IP when
+  // anonymous in tests). Process-local by design: it bounds row
+  // creation rate, and the persisted active-cap still applies.
+  const issuanceLog = new Map<string, number[]>();
+  const checkIssuanceRate = (
+    rateKey: string,
+    at: number
+  ): { allowed: boolean; retryAfterSec: number } => {
+    const cutoff = at - rateWindowMs;
+    const recent = (issuanceLog.get(rateKey) ?? []).filter((t) => t > cutoff);
+    if (recent.length >= rateMax) {
+      issuanceLog.set(rateKey, recent);
+      return {
+        allowed: false,
+        retryAfterSec: Math.max(1, Math.ceil((recent[0] + rateWindowMs - at) / 1000)),
+      };
+    }
+    return { allowed: true, retryAfterSec: 0 };
+  };
+  const recordIssuance = (rateKey: string, at: number): void => {
+    const cutoff = at - rateWindowMs;
+    const recent = (issuanceLog.get(rateKey) ?? []).filter((t) => t > cutoff);
+    recent.push(at);
+    issuanceLog.set(rateKey, recent);
+    if (issuanceLog.size > 5000) {
+      for (const [k, times] of issuanceLog) {
+        if (times.every((t) => t <= cutoff)) issuanceLog.delete(k);
+      }
+    }
+  };
 
   // POST /api/exam-session — issue a signed, server-controlled deadline.
   router.post('/exam-session', (req, res) => {
@@ -357,15 +411,58 @@ export function createExamSessionRouter(deps: ExamSessionRouterDeps = {}) {
     // stage) is final. Re-requests return the SAME token/deadline,
     // so refresh/retry can never reset the clock.
     const key = `${subject ?? 'anon'}:${sid}:${stage}`;
+    const requestedSetId =
+      typeof body.setId === 'string' && body.setId ? body.setId.slice(0, 128) : null;
     const existing = store.get(key);
     if (existing) {
+      // Idempotency identity includes set + duration: a re-request
+      // naming a different set or duration is a conflict, not a new
+      // issuance. The ORIGINAL token/deadline is returned flagged,
+      // so refresh still works and the clock can never be reset by
+      // changing setId/durationSec. Legacy rows derive both from
+      // the signed token claims.
+      const legacyClaims =
+        existing.setId === undefined || existing.durationSec === undefined
+          ? verifyExamSessionToken(existing.token, { now: existing.iat })
+          : null;
+      const existingSetId = existing.setId ?? legacyClaims?.setId ?? null;
+      const existingDurationSec =
+        existing.durationSec ??
+        (legacyClaims
+          ? Math.round((legacyClaims.deadlineAt - legacyClaims.iat) / 1000)
+          : Math.round((existing.deadlineAt - existing.iat) / 1000));
+      const conflict =
+        existingSetId !== requestedSetId || existingDurationSec !== durationSec;
       return res.json({
         token: existing.token,
         stage,
+        setId: existingSetId,
+        durationSec: existingDurationSec,
         issuedAt: existing.iat,
         deadlineAt: existing.deadlineAt,
         serverNow: issuedAt,
         reused: true,
+        conflict,
+        ...(conflict
+          ? {
+              code: 'EXAM_SESSION_CONFLICT',
+              requestedSetId,
+              requestedDurationSec: durationSec,
+            }
+          : {}),
+      });
+    }
+    // Flood bound on NEW issuances only (re-issues above are free):
+    // expired 1s tokens previously bypassed the active cap while
+    // their rows were retained for 24h.
+    const rateKey = subject ?? `ip:${req.ip ?? 'unknown'}`;
+    const rate = checkIssuanceRate(rateKey, issuedAt);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec));
+      return res.status(429).json({
+        error: 'Too many exam deadline requests. Wait before starting another session.',
+        code: 'EXAM_SESSION_RATE_LIMIT',
+        retryAfterSec: rate.retryAfterSec,
       });
     }
     if (
@@ -383,7 +480,7 @@ export function createExamSessionRouter(deps: ExamSessionRouterDeps = {}) {
       stage,
       sessionId: sid,
       subject,
-      setId: typeof body.setId === 'string' ? body.setId : null,
+      setId: requestedSetId,
     });
     store.save({
       key,
@@ -393,14 +490,20 @@ export function createExamSessionRouter(deps: ExamSessionRouterDeps = {}) {
       token,
       iat: claims.iat,
       deadlineAt: claims.deadlineAt,
+      setId: claims.setId,
+      durationSec,
     });
+    recordIssuance(rateKey, issuedAt);
     return res.json({
       token,
       stage: claims.stage,
+      setId: claims.setId,
+      durationSec,
       issuedAt: claims.iat,
       deadlineAt: claims.deadlineAt,
       serverNow: issuedAt,
       reused: false,
+      conflict: false,
     });
   });
 
@@ -426,6 +529,13 @@ export function createExamSessionRouter(deps: ExamSessionRouterDeps = {}) {
     }
     if (typeof body.stage === 'string' && body.stage !== verdict.claims.stage) {
       return res.status(403).json({ ok: false, reason: 'stage_mismatch' });
+    }
+    if (
+      typeof body.setId === 'string' &&
+      body.setId &&
+      body.setId !== verdict.claims.setId
+    ) {
+      return res.status(403).json({ ok: false, reason: 'set_mismatch' });
     }
     return res.status(verdict.ok ? 200 : 422).json({
       ok: verdict.ok,

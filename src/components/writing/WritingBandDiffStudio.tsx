@@ -280,7 +280,7 @@ export const WritingBandDiffStudio: React.FC<WritingBandDiffStudioProps> = ({
             </div>
             <p className="text-xs text-[#566664] dark:text-slate-300 leading-relaxed">
               {isGeminiEvaluated
-                ? 'Your 4-criteria scores, sentence diffs, and English + বাংলা rationales below were freshly evaluated on your exact essay.'
+                ? <>{"Your 4-criteria scores, sentence diffs, and English + "}<span lang="bn">বাংলা</span>{" rationales below were freshly evaluated on your exact essay."}</>
                 : 'Sentence highlights below are offline structural guidance only (no IELTS band assigned). Run live server-side Gemini scoring for a 4-criterion diagnostic evaluation.'}
             </p>
           </div>
@@ -408,7 +408,7 @@ export const WritingBandDiffStudio: React.FC<WritingBandDiffStudioProps> = ({
             >
               EN
             </button>
-            <button
+            <button lang="bn"
               type="button"
               onClick={() => setRationaleLang('bn')}
               className={`px-2 py-1 rounded-md font-bold transition cursor-pointer ${
@@ -680,7 +680,7 @@ export const WritingBandDiffStudio: React.FC<WritingBandDiffStudioProps> = ({
                       {(ann.rationaleEn || ann.rationaleBn) && (
                         <div className="px-3 py-2 rounded-lg bg-[#F7F9F8] dark:bg-[#0B1514] border border-[#D3DDDA]/70 dark:border-[#1F8A70]/20 text-xs text-[#384543] dark:text-slate-300 leading-relaxed">
                           <span className="font-mono text-[10px] font-bold uppercase text-[#566664] dark:text-slate-400 mr-1.5">
-                            Examiner Note ({rationaleLang === 'bn' ? 'বাংলা' : 'EN'}):
+                            Examiner Note ({rationaleLang === 'bn' ? <span lang="bn">বাংলা</span> : 'EN'}):
                           </span>
                           <span className={rationaleLang === 'bn' ? 'font-bengali' : ''}>
                             {rationaleLang === 'bn' ? ann.rationaleBn || ann.rationaleEn : ann.rationaleEn}

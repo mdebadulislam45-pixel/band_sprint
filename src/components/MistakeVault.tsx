@@ -496,7 +496,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
                   </p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1">
-                  <span className="text-[10px] font-mono uppercase text-emerald-400 font-bold block">
+                  <span lang="bn" className="text-[10px] font-mono uppercase text-emerald-400 font-bold block">
                     🇧🇩 বাংলা ট্র্যাপ বিশ্লেষণ
                   </span>
                   <p className="text-emerald-200 leading-relaxed">
@@ -585,7 +585,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
                 className="min-h-[44px] px-3 py-2 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-xs font-bold text-[#0F4C45] dark:text-[#6EE7B7] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Globe className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{vocabLang === 'bn' ? 'Vocab rows: বাংলা (tap for English)' : 'Vocab rows: English (tap for বাংলা)'}</span>
+                <span>{vocabLang === 'bn' ? <>{"Vocab rows: "}<span lang="bn">বাংলা</span>{" (tap for English)"}</> : <>{"Vocab rows: English (tap for "}<span lang="bn">বাংলা</span>{")"}</>}</span>
               </button>
             )}
           </div>
@@ -845,7 +845,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1">
                         <Sparkles className="w-3 h-3" />
-                        {lang === 'bn' ? '🇧🇩 বাংলা ট্র্যাপ ব্যাখ্যা' : '🇬🇧 English Trap Explanation'}
+                        {lang === 'bn' ? <span lang="bn">🇧🇩 বাংলা ট্র্যাপ ব্যাখ্যা</span> : '🇬🇧 English Trap Explanation'}
                       </span>
                       <button
                         onClick={() => toggleLang(itemId)}

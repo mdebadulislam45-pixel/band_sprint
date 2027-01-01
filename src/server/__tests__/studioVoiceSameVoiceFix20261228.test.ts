@@ -68,7 +68,7 @@ describe('studio same-voice fix 2026-12-28', () => {
 
   it('mocked providers receive a distinct voice param per persona (Gemini)', () => {
     const { geminiCalls } = mockSynthesizeAll();
-    assert.ok(personas.length >= 17, `studio personas ${personas.length}`);
+    assert.equal(personas.length, 12, `studio personas ${personas.length}`); // 12-voice roster
     assert.equal(
       new Set(geminiCalls).size,
       geminiCalls.length,

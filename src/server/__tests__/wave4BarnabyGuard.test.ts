@@ -49,13 +49,13 @@ describe('Wave4 Barnaby guard — layering', () => {
 
   it('hide button is inside the clamped container (attached, on-screen)', () => {
     const floating = read('src/components/FloatingBarnaby.tsx');
-    assert.match(floating, /absolute top-0 right-0 z-30 flex h-7 w-7/);
+    assert.match(floating, /absolute top-0 right-0 z-30 flex h-11 w-11/); // real 44px target
     assert.doesNotMatch(floating, /-top-1 -right-1/);
   });
 });
 
 describe('Wave4 Barnaby guard — obstacle parking', () => {
-  const size = getBarnabyFootprint(390); // 76x104
+  const size = getBarnabyFootprint(390); // 52x100 (character shrank, audit 6.1)
   const viewport = { width: 390, height: 844 };
   const park = (obstacles: BarnabyRect[]) =>
     pickSafeParkSpot({
@@ -112,7 +112,7 @@ describe('Wave4 Barnaby guard — obstacle parking', () => {
 
   it('strict interactive check: 1px overlap counts', () => {
     const obs: BarnabyRect[] = [
-      { left: 375, top: 600, right: 390, bottom: 644, priority: 'critical' },
+      { left: 351, top: 600, right: 390, bottom: 644, priority: 'critical' }, // 300+52=352: 1px overlap
     ];
     assert.equal(isInteractiveObstructed({ x: 300, y: 600 }, size, obs), true);
     assert.equal(isInteractiveObstructed({ x: 200, y: 600 }, size, obs), false);

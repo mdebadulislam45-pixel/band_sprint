@@ -282,7 +282,7 @@ export const AskMentorContextualWidget: React.FC<AskMentorContextProps> = ({
                     }`}
                     title="Toggle Bengali summary"
                   >
-                    🇧🇩 বাংলা
+                    🇧🇩 <span lang="bn">বাংলা</span>
                   </button>
                 </>
               )}
@@ -407,9 +407,9 @@ export const AskMentorContextualWidget: React.FC<AskMentorContextProps> = ({
                 {showBangla && explanation.banglaSummary && (
                   <div className="p-3 rounded-xl bg-emerald-950 text-emerald-100 border border-emerald-700/60 text-xs leading-relaxed">
                     <span className="text-[10px] font-mono uppercase font-bold text-amber-300 block mb-0.5">
-                      বাংলা সারসংক্ষেপ (Mentor Summary):
+                      <span lang="bn">বাংলা সারসংক্ষেপ</span> (Mentor Summary):
                     </span>
-                    {explanation.banglaSummary}
+                    <span lang="bn">{explanation.banglaSummary}</span>
                   </div>
                 )}
               </div>

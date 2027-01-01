@@ -9,6 +9,7 @@ import {
   where,
   onSnapshot,
   deleteDoc,
+  deleteField,
   runTransaction
 } from 'firebase/firestore';
 import {
@@ -32,7 +33,15 @@ import {
 } from '../lib/firebase';
 import { ExamHistoryRecord, MistakeItem, UserProfile } from '../types';
 import { withAuthTimeout, AUTH_TIMEOUTS } from '../lib/authTimeout';
-import { getMistakes, saveMistakes, mergeMistakeItems, mistakeRecordTimestamp } from '../utils/vaultStorage';
+import {
+  getMistakes,
+  saveMistakes,
+  mergeMistakeItems,
+  mistakeRecordTimestamp,
+  getVaultTombstones,
+  recordVaultTombstones,
+  VaultTombstone
+} from '../utils/vaultStorage';
 import {
   getCurrentUser,
   saveUser,
@@ -434,9 +443,24 @@ class FirebaseSyncService {
       });
 
       window.addEventListener('bandsprint_mistake_deleted', (e: Event) => {
-        const detail = (e as CustomEvent<{ id?: string }>).detail;
+        const detail = (e as CustomEvent<{ id?: string; deletedAt?: number }>).detail;
         if (this.currentUser && detail?.id) {
-          this.deleteMistakeFromFirestore(this.currentUser.uid, detail.id).catch(() => {});
+          this.deleteMistakeFromFirestore(
+            this.currentUser.uid,
+            detail.id,
+            typeof detail.deletedAt === 'number' ? detail.deletedAt : undefined
+          ).catch(() => {});
+        }
+      });
+
+      window.addEventListener('bandsprint_mistakes_cleared', (e: Event) => {
+        const detail = (e as CustomEvent<{ tombstones?: VaultTombstone[] }>).detail;
+        if (this.currentUser && Array.isArray(detail?.tombstones)) {
+          for (const t of detail.tombstones) {
+            this.deleteMistakeFromFirestore(this.currentUser.uid, t.id, t.deletedAt).catch(
+              () => {}
+            );
+          }
         }
       });
 
@@ -968,7 +992,9 @@ class FirebaseSyncService {
             if (
               localDrafts.writingTask1Draft ||
               localDrafts.writingTask2Draft ||
-              localDrafts.readingPassageId
+              localDrafts.readingPassageId ||
+              (localDrafts.draftUpdatedAt &&
+                Object.keys(localDrafts.draftUpdatedAt).length > 0)
             ) {
               this.saveStudyStateToFirestore(userId, 'activeLabDrafts', localDrafts).catch(() => {});
             }
@@ -1009,6 +1035,7 @@ class FirebaseSyncService {
               Object.keys(localSmart.typeWiseStats).length > 0 ||
               Object.keys(localSmart.sm2Records).length > 0 ||
               Object.keys(localSmart.paperDrafts).length > 0 ||
+              Object.keys(localSmart.paperDraftTombstones ?? {}).length > 0 ||
               localSmart.lastSelection !== null
             ) {
               this.saveStudyStateToFirestore(userId, 'smartPracticeProgress', localSmart).catch(() => {});
@@ -1141,6 +1168,7 @@ class FirebaseSyncService {
         writingTask2Draft: ld.writingTask2Draft,
         readingPassageId: ld.readingPassageId,
         listeningSection: ld.listeningSection,
+        ...(ld.draftUpdatedAt ? { draftUpdatedAt: ld.draftUpdatedAt } : {}),
         updatedAt: ld.updatedAt
       };
     } else if (kind === 'achievements') {
@@ -1177,6 +1205,9 @@ class FirebaseSyncService {
         typeWiseStats: sp.typeWiseStats,
         sm2Records: sp.sm2Records,
         paperDrafts: sp.paperDrafts,
+        ...(sp.paperDraftTombstones
+          ? { paperDraftTombstones: sp.paperDraftTombstones }
+          : {}),
         lastSelection: sp.lastSelection,
         updatedAt: sp.updatedAt
       };
@@ -1351,8 +1382,29 @@ class FirebaseSyncService {
           return;
         }
         const remoteMistakes: MistakeItem[] = [];
+        const remoteTombstones: VaultTombstone[] = [];
         snapshot.forEach((docSnap) => {
           const data = docSnap.data();
+          // Deletion tombstone docs (scrubbed content + deletedAt):
+          // they kill stale copies instead of being read as items.
+          // A doc edited after its deletedAt is a genuine re-add.
+          const deletedAt =
+            typeof data.deletedAt === 'number' && Number.isFinite(data.deletedAt)
+              ? data.deletedAt
+              : 0;
+          const docUpdatedMs =
+            typeof data.updatedAt === 'string' ? Date.parse(data.updatedAt) : NaN;
+          if (deletedAt > 0 && !(Number.isFinite(docUpdatedMs) && docUpdatedMs > deletedAt)) {
+            remoteTombstones.push({
+              id: docSnap.id,
+              deletedAt,
+              dedupeKey:
+                typeof data.dedupeKey === 'string' && data.dedupeKey
+                  ? data.dedupeKey
+                  : undefined
+            });
+            return;
+          }
           const createdMs = data.createdAt ? new Date(data.createdAt).getTime() : Date.now();
           remoteMistakes.push({
             id: docSnap.id,
@@ -1387,7 +1439,11 @@ class FirebaseSyncService {
         const allLocal = getMistakes();
         const local = allLocal.filter((m) => !m.isSample);
         const samples = allLocal.filter((m) => m.isSample);
-        const merged = mergeMistakeItems(local, remoteMistakes);
+        // Tombstones union across devices and persist locally, so an
+        // offline delete here kills the cloud copy on reconnect and
+        // a delete elsewhere kills this device's stale copy now.
+        const tombstones = recordVaultTombstones(remoteTombstones);
+        const merged = mergeMistakeItems(local, remoteMistakes, tombstones);
         const remoteById = new Map(remoteMistakes.map((m) => [m.id, m]));
         for (const item of merged) {
           const remote = remoteById.get(item.id);
@@ -1395,7 +1451,20 @@ class FirebaseSyncService {
             this.saveMistakeToFirestore(userId, item).catch(() => {});
           }
         }
-        if (merged.length > 0 || samples.length > 0) {
+        // Push tombstones the cloud lacks (offline deletes) and scrub
+        // live cloud docs a tombstone has already killed (stale
+        // re-uploads). Converges: the next snapshot carries the
+        // tombstone doc, so nothing re-pushes.
+        const remoteTombstoneById = new Map(remoteTombstones.map((t) => [t.id, t]));
+        const mergedIds = new Set(merged.map((m) => m.id));
+        for (const t of tombstones) {
+          const remoteT = remoteTombstoneById.get(t.id);
+          const killedLiveDoc = remoteById.has(t.id) && !mergedIds.has(t.id);
+          if (!remoteT || remoteT.deletedAt < t.deletedAt || killedLiveDoc) {
+            this.deleteMistakeFromFirestore(userId, t.id, t.deletedAt).catch(() => {});
+          }
+        }
+        if (merged.length > 0 || samples.length > 0 || local.length > 0) {
           saveMistakes([...samples, ...merged]);
         }
       },
@@ -1413,6 +1482,15 @@ class FirebaseSyncService {
    * Save a single mistake item to Firestore with blueprint-enforced field bounds
    */
   public async saveMistakeToFirestore(userId: string, mistake: MistakeItem): Promise<void> {
+    // A tombstoned record must never re-upload as live content; push
+    // the tombstone instead. A record edited after the deletion is a
+    // genuine re-add and uploads normally (clearing the tombstone
+    // fields below).
+    const tombstone = getVaultTombstones().find((t) => t.id === mistake.id);
+    if (tombstone && mistakeRecordTimestamp(mistake) <= tombstone.deletedAt) {
+      await this.deleteMistakeFromFirestore(userId, mistake.id, tombstone.deletedAt);
+      return;
+    }
     const safeId = mistake.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
     const docRef = doc(db, 'users', userId, 'mistakes', safeId);
     const path = `users/${userId}/mistakes/${safeId}`;
@@ -1444,7 +1522,10 @@ class FirebaseSyncService {
       lastReviewedAt: mistake.lastReviewedAt ?? Date.now(),
       // The record's own mutation stamp, not the push time, so conflict
       // resolution compares edits rather than sync attempts.
-      updatedAt: mistake.updatedAt ? new Date(mistake.updatedAt).toISOString() : nowIso
+      updatedAt: mistake.updatedAt ? new Date(mistake.updatedAt).toISOString() : nowIso,
+      // Clear any prior tombstone markers on a genuine re-add.
+      deletedAt: deleteField(),
+      dedupeKey: deleteField()
     };
 
     try {
@@ -1459,14 +1540,54 @@ class FirebaseSyncService {
   }
 
   /**
-   * Delete a mistake item from Firestore
+   * Delete a mistake item from Firestore by writing a scrubbed
+   * tombstone doc (content removed, deletedAt + dedupeKey kept).
+   * A hard deleteDoc left no trace, so any stale device re-uploaded
+   * the record on its next snapshot merge — deletion resurrection.
+   * The tombstone is what other devices merge against; it also
+   * satisfies isValidMistake for the create case (deleted before
+   * first sync). Requires the updated firestore.rules (deletedAt /
+   * dedupeKey in hasOnly + affectedKeys) to be deployed.
    */
-  public async deleteMistakeFromFirestore(userId: string, mistakeId: string): Promise<void> {
+  public async deleteMistakeFromFirestore(
+    userId: string,
+    mistakeId: string,
+    deletedAt: number = Date.now()
+  ): Promise<void> {
     const safeId = mistakeId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
     const docRef = doc(db, 'users', userId, 'mistakes', safeId);
     const path = `users/${userId}/mistakes/${safeId}`;
+    const tombstone = getVaultTombstones().find((t) => t.id === mistakeId);
+    const effectiveDeletedAt = Math.max(deletedAt, tombstone?.deletedAt ?? 0);
     try {
-      await deleteDoc(docRef);
+      await setDoc(
+        docRef,
+        {
+          id: safeId,
+          userId,
+          module: 'vocab',
+          item: 'Deleted',
+          category: 'vocab',
+          questionType: '',
+          userAnswer: '',
+          correctAnswer: '',
+          notes: '',
+          prompt: '',
+          trapExplanationEn: '',
+          trapExplanationBn: '',
+          sourceContext: '',
+          mastered: true,
+          repetition: 0,
+          intervalDays: 0,
+          easeFactor: 2.5,
+          nextReviewAt: effectiveDeletedAt,
+          lastReviewedAt: effectiveDeletedAt,
+          deletedAt: effectiveDeletedAt,
+          dedupeKey: (tombstone?.dedupeKey ?? '').slice(0, 512),
+          updatedAt: new Date(effectiveDeletedAt).toISOString()
+        },
+        { merge: true }
+      );
     } catch (error) {
       const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
       if (msg.includes('client is offline') || msg.includes('unavailable') || msg.includes('cancelled')) {

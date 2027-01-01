@@ -60,7 +60,7 @@ export const LearnBanglaToggleBar: React.FC<LearnBanglaToggleBarProps> = ({
             showBangla ? 'bg-[#F4A62A]' : 'bg-[#566664]/45 dark:bg-slate-500'
           }`}
         />
-        <span>{showBangla ? 'বাংলা ব্যাখ্যা: চালু (ON)' : 'বাংলা ব্যাখ্যা: বন্ধ (OFF)'}</span>
+        <span>{showBangla ? <><span lang="bn">বাংলা ব্যাখ্যা: চালু</span>{" (ON)"}</> : <><span lang="bn">বাংলা ব্যাখ্যা: বন্ধ</span>{" (OFF)"}</>}</span>
       </button>
     </div>
   );

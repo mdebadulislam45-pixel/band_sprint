@@ -38,7 +38,8 @@ import {
   generateVerifiedDrillViaApi,
   getCompletedQuestionMap,
   markQuestionCompleted,
-  reportVerifiedQuestionIssue
+  reportVerifiedQuestionIssue,
+  drillQualityLabel
 } from '../../services/verifiedQuestionBankService';
 import { VerifiedDrillPlayer } from '../questions/VerifiedDrillPlayer';
 import { PrivatePdfExamRoom } from '../questions/PrivatePdfExamRoom';
@@ -224,7 +225,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
       setCloudDrills((prev) => [savedDrill, ...prev.filter((d) => d.id !== savedDrill.id)]);
       soundManager.playSuccess();
       onShowToast(
-        `${savedDrill.verificationStatus === 'blind-verified' ? 'Blind-verified' : 'Community-unverified AI-checked'} drill ready (${savedDrill.qualityScore}/100)! ${
+        `${drillQualityLabel(savedDrill)} drill ready! ${
           savedDrill._isCloudSynced ? 'Synced to shared Question Bank.' : 'Saved locally.'
         }`
       );
@@ -656,13 +657,13 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
             </div>
           </div>
 
-          {/* SECTION A: Shared Cloud Blind-Verified Drills */}
+          {/* SECTION A: Shared drills (per-drill verification label; seeds unassessed) */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-[#0F4C45] dark:text-[#7CD4C4]" />
                 <h2 className="text-sm sm:text-base font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
-                  Shared 2-Pass Blind-Verified Drills ({filteredCloudDrills.length})
+                  Shared drills ({filteredCloudDrills.length}) — verification status per drill; seed drills are unassessed
                 </h2>
               </div>
               <button
@@ -717,7 +718,7 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                           </span>
                           <span className="font-bold text-[#0F4C45] dark:text-[#F4A62A] flex items-center gap-1">
                             <ShieldCheck className="w-3.5 h-3.5" />
-                            {drill.qualityScore}/100
+                            {drillQualityLabel(drill)}
                           </span>
                         </div>
 
@@ -936,10 +937,10 @@ export const QuestionBankPage: React.FC<QuestionBankPageProps> = ({ onBack: _onB
                 {(activeQuestion.banglaHint || (activeQuestion.examinerTipsBn && activeQuestion.examinerTipsBn.length > 0)) && (
                   <div className="pt-2.5 border-t border-[#F4A62A]/30 space-y-1.5">
                     <div className="font-bold text-[#0F4C45] dark:text-[#7CD4C4] font-mono">
-                      বাংলা টিপস ও কৌশল (Bangla Strategy)
+                      <span lang="bn">বাংলা টিপস ও কৌশল</span> (Bangla Strategy)
                     </div>
                     {activeQuestion.banglaHint && (
-                      <p className="text-[#0E1F1E] dark:text-[#EEF3F1] font-medium leading-relaxed">
+                      <p lang="bn" className="text-[#0E1F1E] dark:text-[#EEF3F1] font-medium leading-relaxed">
                         {activeQuestion.banglaHint}
                       </p>
                     )}

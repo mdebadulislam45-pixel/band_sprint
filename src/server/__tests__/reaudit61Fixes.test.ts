@@ -48,8 +48,8 @@ describe('reaudit 6.1 — ghost voice text', () => {
       assert.doesNotMatch(c.voiceDisclosure!.summary, /Alistair|Northern UK/, c.id);
     }
     // Sharing is still disclosed, just without ghost names.
-    const reginald = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === 'speaker_23')!;
-    assert.match(getStudioVoiceDisclosure(reginald).summary, /shared with/);
+    const declan = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === 'voice_v2_ie_m')!;
+    assert.match(getStudioVoiceDisclosure(declan).summary, /shared with|also used/);
     // Shadowing voice picker only offers studio personas.
     const shadowing = read('src/components/speaking/ShadowingPractice.tsx');
     assert.doesNotMatch(shadowing, /Alistair/);

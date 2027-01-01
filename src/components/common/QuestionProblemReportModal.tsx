@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Flag, X, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
+import { useModalDialog } from './useModalDialog';
 
 interface QuestionProblemReportModalProps {
   isOpen: boolean;
@@ -29,6 +30,12 @@ export const QuestionProblemReportModal: React.FC<QuestionProblemReportModalProp
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  // Escape, focus trap, initial + return focus, scroll lock. Escape is
+  // ignored while a report is submitting, matching the backdrop guard.
+  const dialogRef = useModalDialog({
+    isOpen,
+    onClose: () => { if (!isSubmitting) onClose(); },
+  });
 
   if (!isOpen) return null;
 
@@ -90,6 +97,8 @@ export const QuestionProblemReportModal: React.FC<QuestionProblemReportModalProp
   return (
     <AnimatePresence>
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs"
         role="dialog"
         aria-modal="true"

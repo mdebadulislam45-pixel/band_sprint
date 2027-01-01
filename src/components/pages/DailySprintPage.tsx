@@ -628,7 +628,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
                     Spaced-Repetition Active Recall (missed Mastery Exam items only) · {dueQueueItems.length} due today
                   </div>
                   <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
-                    Missed-Item Smart Review Queue (মিস হওয়া প্রশ্নগুলোর রিভিশন)
+                    Missed-Item Smart Review Queue (<span lang="bn">মিস হওয়া প্রশ্নগুলোর রিভিশন</span>)
                   </h2>
                   <p className="text-xs text-[#566664] dark:text-slate-400">
                     Questions missed in your Mastery Exam stay queued until you recall them twice across sessions.
@@ -725,9 +725,9 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
                               ✓ Answer: {q.options[q.correctIndex]}
                             </div>
                             <div className="font-semibold text-[#0F4C45] dark:text-[#6EE7B7]">
-                              বাংলা অর্থ: {q.banglaMeaning}
+                              <span lang="bn">বাংলা অর্থ</span>: <span lang="bn">{q.banglaMeaning}</span>
                             </div>
-                            <div className="text-[#384543] dark:text-slate-300">
+                            <div lang="bn" className="text-[#384543] dark:text-slate-300">
                               {q.explanationBangla}
                             </div>
                             <button
@@ -739,7 +739,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
                               className="mt-1 inline-flex min-h-[44px] items-center gap-1 px-3 py-2 rounded-lg bg-[#EEF3F1] dark:bg-[#0B1514] text-[#0F4C45] dark:text-[#6EE7B7] text-[11px] font-bold cursor-pointer"
                             >
                               <Volume2 className="w-3 h-3" />
-                              <span>বাংলা ব্যাখ্যা শুনুন</span>
+                              <span lang="bn">বাংলা ব্যাখ্যা শুনুন</span>
                             </button>
                           </div>
                         )}
@@ -802,7 +802,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#EEF3F1] dark:border-[#1F8A70]/25">
                 <div className="space-y-1">
                   <div className="text-[11px] font-mono uppercase tracking-wider text-[#0F4C45] dark:text-[#6EE7B7] font-semibold">
-                    British Model (EN-GB) · বাংলা কনফিডেন্স কোচিং (BN-BD)
+                    British Model (EN-GB) · <span lang="bn">বাংলা কনফিডেন্স কোচিং</span> (BN-BD)
                   </div>
                   <h2 className="font-display text-lg font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
                     Speaking Part 2 &amp; 3 Cue Card Coach
@@ -892,7 +892,7 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
 
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#92400E] dark:text-[#FDE68A]">
+                      <span lang="bn" className="text-xs font-bold text-[#92400E] dark:text-[#FDE68A]">
                         বাংলা কনফিডেন্স ও উচ্চারণ টিপস
                       </span>
                       <button
@@ -908,14 +908,14 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
                         className="inline-flex min-h-[44px] shrink-0 items-center gap-1 px-3 py-2 rounded-lg bg-[#F4A62A] hover:bg-[#d98f1d] text-[#0E1F1E] text-[11px] font-bold cursor-pointer"
                       >
                         <Volume2 className="w-3.5 h-3.5" />
-                        <span>বাংলা অডিও টিপ শুনুন</span>
+                        <span lang="bn">বাংলা অডিও টিপ শুনুন</span>
                       </button>
                     </div>
                     <div className="p-3 rounded-xl bg-white dark:bg-[#11201E] border border-[#F4A62A]/40 text-xs space-y-1.5">
-                      <p className="font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] leading-relaxed">
+                      <p lang="bn" className="font-semibold text-[#0E1F1E] dark:text-[#EEF3F1] leading-relaxed">
                         {activeSpeakingCard.banglaConfidenceTip}
                       </p>
-                      <p className="text-[#0F4C45] dark:text-[#6EE7B7] leading-relaxed">
+                      <p lang="bn" className="text-[#0F4C45] dark:text-[#6EE7B7] leading-relaxed">
                         {activeSpeakingCard.banglaPronunciationFocus}
                       </p>
                     </div>

@@ -247,7 +247,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       {/* Unified BandSprint Pine Header */}
       <section className="rounded-2xl bg-[#0F4C45] text-white p-4 sm:p-7 border border-[#0B3833] space-y-2">
         <div className="text-[11px] font-mono uppercase tracking-wider text-[#F4A62A] font-semibold">
-          Learn · Bilingual EN / বাংলা
+          Learn · Bilingual EN / <span lang="bn">বাংলা</span>
         </div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
           Build the vocabulary, grammar, and habits behind Band 8+

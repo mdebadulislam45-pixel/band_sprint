@@ -17,6 +17,10 @@ import { magneticOffset, revealVariant, rippleSize, scrollProgress, tiltFromPoin
  */
 const REVEAL_SELECTOR =
   'main section, main article, main .bs-card, main .bs-panel, main [data-reveal]';
+/* Same targets without the `main` ancestor, for scanning only the
+   subtree a mutation actually added (see MutationObserver below). */
+const REVEAL_INNER_SELECTOR =
+  'section, article, .bs-card, .bs-panel, [data-reveal]';
 const TILT_SELECTOR = 'main .bs-card, main .bs-panel, main [data-tilt]';
 
 function motionAllowed(): boolean {
@@ -56,9 +60,21 @@ export const AppEffects: React.FC<{ disabled?: boolean; routeKey?: string }> = (
       },
       { rootMargin: '0px 0px -6% 0px', threshold: 0.04 }
     );
-    const scan = () => {
+    /* Perf (2027-01-01): scans are scoped. The first pass covers the
+       whole route; later passes cover only subtrees a mutation added.
+       The old observer re-ran full-main querySelectorAll scans (reveal
+       + kinetic + table rows) on EVERY mutation batch — typing, timers
+       and toasts all paid a whole-page scan each time. */
+    const scan = (root: ParentNode = main, includeSelf = false) => {
       if (!motionAllowed()) return;
-      main.querySelectorAll<HTMLElement>(REVEAL_SELECTOR).forEach((el) => {
+      const candidates: HTMLElement[] = [];
+      if (includeSelf && root instanceof HTMLElement && root.matches(REVEAL_INNER_SELECTOR)) {
+        candidates.push(root);
+      }
+      root.querySelectorAll<HTMLElement>(
+        root === main ? REVEAL_SELECTOR : REVEAL_INNER_SELECTOR
+      ).forEach((el) => candidates.push(el));
+      candidates.forEach((el) => {
         if (el.dataset.bsRevealSeen) return;
         if (el.parentElement?.closest('[data-bs-reveal-seen]')) {
           el.dataset.bsRevealSeen = 'nested';
@@ -97,11 +113,19 @@ export const AppEffects: React.FC<{ disabled?: boolean; routeKey?: string }> = (
       ).join(' ');
       el.classList.add('bs-kinetic-head');
     };
-    const scanKinetic = () => {
+    const scanKinetic = (root: ParentNode = main, includeSelf = false) => {
       if (!motionAllowed()) return;
-      main.querySelectorAll<HTMLElement>('h1, h2').forEach(kineticize);
-      /* Table/list rows cascade like reel list rows. */
-      main.querySelectorAll<HTMLElement>('tbody tr').forEach((row, i) => {
+      if (includeSelf && root instanceof HTMLElement && root.matches('h1, h2')) {
+        kineticize(root);
+      }
+      root.querySelectorAll<HTMLElement>('h1, h2').forEach(kineticize);
+      /* Table/list rows cascade like reel list rows. Rows already
+         tagged are skipped instead of re-styled on every scan. */
+      const rows: HTMLElement[] = [];
+      if (includeSelf && root instanceof HTMLElement && root.matches('tbody tr')) rows.push(root);
+      root.querySelectorAll<HTMLElement>('tbody tr').forEach((row) => rows.push(row));
+      rows.forEach((row, i) => {
+        if (row.classList.contains('bs-row-cascade')) return;
         row.style.setProperty('--bs-row-i', String(Math.min(i % 12, 11)));
         row.classList.add('bs-row-cascade');
       });
@@ -118,9 +142,46 @@ export const AppEffects: React.FC<{ disabled?: boolean; routeKey?: string }> = (
     /* Shared-element tags: page hero + header logo morph across routes. */
     main.querySelector('h1')?.classList.add('bs-shared-hero');
     document.querySelector('header img, header svg')?.classList.add('bs-shared-logo');
-    const mo = new MutationObserver(() => { scan(); scanKinetic(); });
+    /* Incremental + coalesced: collect added element roots, scan only
+       those subtrees once per animation frame. Mutations this layer
+       itself causes (kinetic word spans, ripples) are ignored, and a
+       burst of React commits collapses into a single scoped pass. */
+    let docHeight = document.documentElement.scrollHeight;
+    const pendingRoots = new Set<HTMLElement>();
+    let scanRaf = 0;
+    const flushScans = () => {
+      scanRaf = 0;
+      const roots = [...pendingRoots];
+      pendingRoots.clear();
+      for (const root of roots) {
+        if (!root.isConnected) continue;
+        scan(root, true);
+        scanKinetic(root, true);
+      }
+      /* Content height may have changed; refresh the scroll-progress
+         denominator here instead of reading layout on every scroll. */
+      docHeight = document.documentElement.scrollHeight;
+    };
+    const mo = new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        mutation.addedNodes.forEach((node) => {
+          if (!(node instanceof HTMLElement)) return;
+          if (node.classList.contains('bs-ripple')) return;
+          if (node.closest('[data-bs-kinetic]')) return;
+          pendingRoots.add(node);
+        });
+      }
+      if (pendingRoots.size && !scanRaf) {
+        scanRaf = requestAnimationFrame(flushScans);
+      }
+    });
     mo.observe(main, { childList: true, subtree: true });
-    cleanups.push(() => { mo.disconnect(); io.disconnect(); });
+    cleanups.push(() => {
+      mo.disconnect();
+      io.disconnect();
+      if (scanRaf) cancelAnimationFrame(scanRaf);
+      pendingRoots.clear();
+    });
 
     /* ---- scroll progress thread + dot-grid parallax (rAF) ---- */
     const bar = document.createElement('div');
@@ -128,26 +189,40 @@ export const AppEffects: React.FC<{ disabled?: boolean; routeKey?: string }> = (
     bar.setAttribute('aria-hidden', 'true');
     document.body.appendChild(bar);
     let raf = 0;
+    /* Parallax var lives on .page-shell (the element whose ::before
+       consumes it), not <html>: a custom-property write on the root
+       invalidates style inheritance for the whole document on every
+       scroll frame. Quantized to whole px and skipped when unchanged. */
+    const parallaxHost =
+      document.querySelector<HTMLElement>('.page-shell') ?? document.documentElement;
+    let lastParallax = -1;
     const onScroll = () => {
       if (raf) return;
       raf = requestAnimationFrame(() => {
         raf = 0;
-        const p = scrollProgress(window.scrollY, document.documentElement.scrollHeight, window.innerHeight);
+        const p = scrollProgress(window.scrollY, docHeight, window.innerHeight);
         bar.style.transform = `scaleX(${p})`;
         bar.style.opacity = p > 0.01 ? '1' : '0';
-        document.documentElement.style.setProperty(
-          '--bs-parallax-y', `${Math.min(window.scrollY * 0.05, 90).toFixed(1)}px`);
+        const parallax = Math.round(Math.min(window.scrollY * 0.05, 90));
+        if (parallax !== lastParallax) {
+          lastParallax = parallax;
+          parallaxHost.style.setProperty('--bs-parallax-y', `${parallax}px`);
+        }
       });
+    };
+    const onResize = () => {
+      docHeight = document.documentElement.scrollHeight;
+      onScroll();
     };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll, { passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
     cleanups.push(() => {
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
+      window.removeEventListener('resize', onResize);
       if (raf) cancelAnimationFrame(raf);
       bar.remove();
-      document.documentElement.style.removeProperty('--bs-parallax-y');
+      parallaxHost.style.removeProperty('--bs-parallax-y');
     });
 
     /* ---- tap ripple + light haptic (touch + mouse) ---- */
@@ -179,6 +254,12 @@ export const AppEffects: React.FC<{ disabled?: boolean; routeKey?: string }> = (
     if (finePointer()) {
       let tiltEl: HTMLElement | null = null;
       let magnetEl: HTMLElement | null = null;
+      /* Rects are cached on element entry and dropped on scroll/resize:
+         getBoundingClientRect() after style writes forced layout on
+         every pointermove frame. The pre-transform rect is also the
+         steadier reference for tilt maths. */
+      let tiltRect: DOMRect | null = null;
+      let magnetRect: DOMRect | null = null;
       let moveRaf = 0;
       let lastEvent: PointerEvent | null = null;
       const resetTilt = () => {
@@ -187,11 +268,13 @@ export const AppEffects: React.FC<{ disabled?: boolean; routeKey?: string }> = (
         tiltEl.style.removeProperty('--bs-tilt-x');
         tiltEl.style.removeProperty('--bs-tilt-y');
         tiltEl = null;
+        tiltRect = null;
       };
       const resetMagnet = () => {
         if (!magnetEl) return;
         magnetEl.style.removeProperty('translate');
         magnetEl = null;
+        magnetRect = null;
       };
       const applyMove = () => {
         moveRaf = 0;
@@ -199,9 +282,13 @@ export const AppEffects: React.FC<{ disabled?: boolean; routeKey?: string }> = (
         if (!e || !motionAllowed()) return;
         const target = e.target as HTMLElement;
         const card = target.closest<HTMLElement>(TILT_SELECTOR);
-        if (card !== tiltEl) { resetTilt(); tiltEl = card; }
-        if (card && !card.closest('.bs-exam-quiet')) {
-          const t = tiltFromPointer(card.getBoundingClientRect(), e.clientX, e.clientY);
+        if (card !== tiltEl) {
+          resetTilt();
+          tiltEl = card;
+          tiltRect = card ? card.getBoundingClientRect() : null;
+        }
+        if (card && tiltRect && !card.closest('.bs-exam-quiet')) {
+          const t = tiltFromPointer(tiltRect, e.clientX, e.clientY);
           card.style.setProperty('--bs-tilt-x', `${t.rotateX}deg`);
           card.style.setProperty('--bs-tilt-y', `${t.rotateY}deg`);
           card.style.setProperty('--bs-spot-x', `${t.spotX}%`);
@@ -209,12 +296,17 @@ export const AppEffects: React.FC<{ disabled?: boolean; routeKey?: string }> = (
           card.classList.add('bs-tilt-active');
         }
         const cta = target.closest<HTMLElement>('.btn-primary, .bs-liquid-btn');
-        if (cta !== magnetEl) { resetMagnet(); magnetEl = cta; }
-        if (cta && !cta.closest('.bs-exam-quiet')) {
-          const m = magneticOffset(cta.getBoundingClientRect(), e.clientX, e.clientY);
+        if (cta !== magnetEl) {
+          resetMagnet();
+          magnetEl = cta;
+          magnetRect = cta ? cta.getBoundingClientRect() : null;
+        }
+        if (cta && magnetRect && !cta.closest('.bs-exam-quiet')) {
+          const m = magneticOffset(magnetRect, e.clientX, e.clientY);
           cta.style.translate = `${m.x}px ${m.y}px`;
         }
       };
+      const invalidateRects = () => { tiltRect = null; magnetRect = null; resetTilt(); resetMagnet(); };
       const onMove = (e: PointerEvent) => {
         lastEvent = e;
         if (!moveRaf) moveRaf = requestAnimationFrame(applyMove);
@@ -222,9 +314,13 @@ export const AppEffects: React.FC<{ disabled?: boolean; routeKey?: string }> = (
       const onLeave = () => { resetTilt(); resetMagnet(); };
       document.addEventListener('pointermove', onMove, { passive: true });
       document.documentElement.addEventListener('pointerleave', onLeave);
+      window.addEventListener('scroll', invalidateRects, { passive: true });
+      window.addEventListener('resize', invalidateRects, { passive: true });
       cleanups.push(() => {
         document.removeEventListener('pointermove', onMove);
         document.documentElement.removeEventListener('pointerleave', onLeave);
+        window.removeEventListener('scroll', invalidateRects);
+        window.removeEventListener('resize', invalidateRects);
         if (moveRaf) cancelAnimationFrame(moveRaf);
         resetTilt(); resetMagnet();
       });

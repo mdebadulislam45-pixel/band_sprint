@@ -570,9 +570,9 @@ export const Task1VisualPromptStudio: React.FC<Task1VisualPromptStudioProps> = (
 
           <div className="p-3.5 rounded-xl bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs space-y-1.5">
             <div className="font-bold text-[#0F4C45] dark:text-[#6EE7B7]">
-              বাংলা Band 8+ টিপস
+              <span lang="bn">বাংলা</span> Band 8+ <span lang="bn">টিপস</span>
             </div>
-            <p className="text-[#0E1F1E] dark:text-slate-300 leading-relaxed">
+            <p lang="bn" className="text-[#0E1F1E] dark:text-slate-300 leading-relaxed">
               {activePrompt.band8TipBn}
             </p>
           </div>

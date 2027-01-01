@@ -108,6 +108,31 @@ export interface CompletedRecord {
   scorePercent?: number;
 }
 
+/**
+ * Honest per-drill quality label. Blind-verified is claimed only
+ * for a blind-verified drill with a positive assessed score; an
+ * AI-audited community drill keeps its score labelled
+ * community-unverified; everything unrated (seed library included,
+ * qualityScore 0) is labelled unassessed — never "0/100" and never
+ * blind-verified by default (reaudit 2027-01-01 P1-4).
+ */
+export function drillQualityLabel(
+  drill: Pick<VerifiedQuestionSet, 'verificationStatus' | 'qualityScore'> | null | undefined
+): string {
+  if (drill && typeof drill.qualityScore === 'number' && drill.qualityScore > 0) {
+    return drill.verificationStatus === 'blind-verified'
+      ? `Blind-verified ${Math.round(drill.qualityScore)}/100`
+      : `Community-unverified AI-checked ${Math.round(drill.qualityScore)}/100`;
+  }
+  return 'Unassessed — no quality score';
+}
+
+export function isDrillAssessed(
+  drill: Pick<VerifiedQuestionSet, 'verificationStatus' | 'qualityScore'> | null | undefined
+): boolean {
+  return drillQualityLabel(drill) !== 'Unassessed — no quality score';
+}
+
 const CACHE_VERIFIED_KEY = 'bandsprint_verified_questions_cache_v1';
 const COMPLETED_PREFIX = 'bandsprint_completed_qids_v1_';
 const PRIVATE_PDF_PREFIX = 'bandsprint_private_pdf_exams_v1_';
@@ -174,13 +199,17 @@ function mergeWithPublicSeed(
   cloudItems: VerifiedQuestionSet[] = []
 ): VerifiedQuestionSet[] {
   const byId = new Map<string, VerifiedQuestionSet>();
-  for (const item of VERIFIED_PUBLIC_DRILLS_SEED) {
-    byId.set(item.id, item);
-  }
   for (const item of localItems) {
     byId.set(item.id, item);
   }
   for (const item of cloudItems) {
+    byId.set(item.id, item);
+  }
+  // Seed entries win for seed ids: a stale cached/cloud copy of a
+  // seed drill (written when seeds claimed blind-verified 94-97)
+  // must not resurrect that manufactured score over the honest
+  // bundled unassessed entry.
+  for (const item of VERIFIED_PUBLIC_DRILLS_SEED) {
     byId.set(item.id, item);
   }
   return Array.from(byId.values()).sort((a, b) =>

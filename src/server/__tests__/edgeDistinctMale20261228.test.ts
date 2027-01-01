@@ -10,8 +10,10 @@ test('every male persona has unique Edge voice+pitch+rate tuple',()=>{
 test('Irish Emily uses native en-IE voice with labelled sibling fallback (audit 6.4)',()=>{
  assert.equal(IELTS_CHARACTERS['speaker_16'].edgeVoice,'en-IE-EmilyNeural');
  assert.equal(IELTS_CHARACTERS['speaker_uk_scottish_f'].edgeVoice,'en-IE-EmilyNeural');
- const server=fs.readFileSync('server.ts','utf8');
- assert.match(server,/'en-IE-EmilyNeural': \['en-GB-SoniaNeural'/);
- assert.match(server,/'en-GB-OliverNeural': \['en-GB-RyanNeural'/);
- assert.match(server,/'en-GB-HollieNeural': \['en-GB-LibbyNeural'/);
+ const policy=fs.readFileSync('src/server/edgeVoicePolicy.ts','utf8');
+ // Sibling chains live in edgeVoicePolicy now; Libby is proven
+ // unsupported live, so she is in no chain as a fallback slot.
+ assert.match(policy,/'en-IE-EmilyNeural': \['en-GB-HollieNeural', 'en-GB-SoniaNeural'/);
+ assert.match(policy,/'en-GB-OliverNeural': \['en-GB-RyanNeural'/);
+ assert.match(policy,/'en-GB-HollieNeural': \['en-GB-SoniaNeural'/);
 });

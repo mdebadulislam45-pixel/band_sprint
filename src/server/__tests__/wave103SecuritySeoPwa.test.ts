@@ -251,8 +251,9 @@ test('PWA auto-updates (prompt stranded stale clients), caches mp3, TTS NetworkO
   const main = read('src/main.tsx');
   assert.match(main, /onNeedReload/);
   assert.match(main, /EXAM_ROUTE/);
-  const manifest = read('public/manifest.webmanifest');
-  assert.ok(!manifest.includes('offline study packs'));
+  // Manifest generated from vite.config.ts (asserted above: no
+  // 'offline study packs' anywhere in it); public duplicate is gone.
+  assert.equal(fs.existsSync(path.join(process.cwd(), 'public/manifest.webmanifest')), false);
 });
 
 test('Progress charts lazy-load recharts; dead commercial modals neutered', () => {

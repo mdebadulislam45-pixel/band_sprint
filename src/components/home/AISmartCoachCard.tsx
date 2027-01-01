@@ -377,8 +377,8 @@ export const AISmartCoachCard: React.FC<AISmartCoachCardProps> = ({
             <div className="px-4 py-3 rounded-xl bg-[#FEF6E8]/75 dark:bg-[#F4A62A]/10 border border-[#F4A62A]/40 flex items-start gap-2.5 text-xs text-[#0E1F1E] dark:text-[#FEF3C7]">
               <Sparkles className="w-4 h-4 text-[#D97706] dark:text-[#F4A62A] shrink-0 mt-0.5" />
               <div className="leading-relaxed">
-                <span className="font-bold mr-1.5">বাংলা কোচ টিপস:</span>
-                <span>{brief.banglaInsight}</span>
+                <span lang="bn" className="font-bold mr-1.5">বাংলা কোচ টিপস:</span>
+                <span lang="bn">{brief.banglaInsight}</span>
               </div>
             </div>
           )}

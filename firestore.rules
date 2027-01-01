@@ -79,7 +79,8 @@ service cloud.firestore {
           'userAnswer', 'correctAnswer', 'notes', 'prompt',
           'trapExplanationEn', 'trapExplanationBn',
           'sourceContext', 'mastered', 'repetition', 'intervalDays',
-          'easeFactor', 'nextReviewAt', 'lastReviewedAt', 'createdAt', 'updatedAt'
+          'easeFactor', 'nextReviewAt', 'lastReviewedAt', 'createdAt', 'updatedAt',
+          'deletedAt', 'dedupeKey'
         ])
         && data.id is string && data.id == mistakeId && isValidId(data.id)
         && data.userId is string && data.userId == userId
@@ -101,7 +102,9 @@ service cloud.firestore {
         && (!('nextReviewAt' in data) || data.nextReviewAt is number)
         && (!('lastReviewedAt' in data) || data.lastReviewedAt is number)
         && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
-        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64))
+        && (!('deletedAt' in data) || (data.deletedAt is number && data.deletedAt >= 0))
+        && (!('dedupeKey' in data) || (data.dedupeKey is string && data.dedupeKey.size() <= 512));
     }
 
     function isValidSubmission(data, userId, submissionId) {
@@ -216,7 +219,7 @@ service cloud.firestore {
               'writingTask1PromptVerified', 'writingTask1Draft',
               'writingTask2PromptId', 'writingTask2Prompt',
               'writingTask2PromptVerified', 'writingTask2Draft',
-              'readingPassageId', 'listeningSection', 'updatedAt'
+              'readingPassageId', 'listeningSection', 'updatedAt', 'draftUpdatedAt'
             ])
             && (!('activeModule' in payload) || payload.activeModule in ['', 'writing', 'reading', 'listening', 'speaking'])
             && (!('writingTask1PromptId' in payload) || (payload.writingTask1PromptId is string && payload.writingTask1PromptId.size() <= 64))
@@ -229,6 +232,11 @@ service cloud.firestore {
             && (!('writingTask2Draft' in payload) || (payload.writingTask2Draft is string && payload.writingTask2Draft.size() <= 20000))
             && (!('readingPassageId' in payload) || (payload.readingPassageId is string && payload.readingPassageId.size() <= 128))
             && (!('listeningSection' in payload) || (payload.listeningSection is number && payload.listeningSection >= 1 && payload.listeningSection <= 4))
+            && (!('draftUpdatedAt' in payload) || (payload.draftUpdatedAt is map && payload.draftUpdatedAt.keys().size() <= 3
+              && payload.draftUpdatedAt.keys().hasOnly(['writingTask1Draft', 'writingTask2Draft', 'readingPassageId'])
+              && (!('writingTask1Draft' in payload.draftUpdatedAt) || (payload.draftUpdatedAt.writingTask1Draft is number && payload.draftUpdatedAt.writingTask1Draft >= 0))
+              && (!('writingTask2Draft' in payload.draftUpdatedAt) || (payload.draftUpdatedAt.writingTask2Draft is number && payload.draftUpdatedAt.writingTask2Draft >= 0))
+              && (!('readingPassageId' in payload.draftUpdatedAt) || (payload.draftUpdatedAt.readingPassageId is number && payload.draftUpdatedAt.readingPassageId >= 0))))
             && (!('updatedAt' in payload) || (payload.updatedAt is number && payload.updatedAt >= 0)))
           || (kind == 'achievements'
             && payload.keys().hasOnly(['unlockedAtById', 'pinnedBadgeIds', 'updatedAt'])
@@ -253,13 +261,14 @@ service cloud.firestore {
           || (kind == 'smartPracticeProgress'
             && payload.keys().hasOnly([
               'practiceAttempts', 'byobAttempts', 'typeWiseStats',
-              'sm2Records', 'paperDrafts', 'lastSelection', 'updatedAt'
+              'sm2Records', 'paperDrafts', 'paperDraftTombstones', 'lastSelection', 'updatedAt'
             ])
             && (!('practiceAttempts' in payload) || (payload.practiceAttempts is list && payload.practiceAttempts.size() <= 40 && (payload.practiceAttempts.size() == 0 || payload.practiceAttempts[0] is map)))
             && (!('byobAttempts' in payload) || (payload.byobAttempts is list && payload.byobAttempts.size() <= 30 && (payload.byobAttempts.size() == 0 || payload.byobAttempts[0] is map)))
             && (!('typeWiseStats' in payload) || (payload.typeWiseStats is map && payload.typeWiseStats.keys().size() <= 12))
             && (!('sm2Records' in payload) || (payload.sm2Records is map && payload.sm2Records.keys().size() <= 120))
             && (!('paperDrafts' in payload) || (payload.paperDrafts is map && payload.paperDrafts.keys().size() <= 8))
+            && (!('paperDraftTombstones' in payload) || (payload.paperDraftTombstones is map && payload.paperDraftTombstones.keys().size() <= 32))
             && (!('lastSelection' in payload) || payload.lastSelection == null || (payload.lastSelection is map && payload.lastSelection.keys().size() <= 8))
             && (!('updatedAt' in payload) || (payload.updatedAt is number && payload.updatedAt >= 0)))
         );
@@ -345,7 +354,8 @@ service cloud.firestore {
             'correctAnswer', 'notes', 'prompt', 'trapExplanationEn',
             'trapExplanationBn', 'sourceContext',
             'mastered', 'repetition', 'intervalDays', 'easeFactor',
-            'nextReviewAt', 'lastReviewedAt', 'updatedAt'
+            'nextReviewAt', 'lastReviewedAt', 'updatedAt',
+            'deletedAt', 'dedupeKey'
           ]);
         allow delete: if isOwner(userId) && isValidId(mistakeId);
       }

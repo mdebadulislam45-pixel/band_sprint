@@ -106,7 +106,7 @@ describe('VOICE WAVE2 — provider order', () => {
 
 describe('VOICE WAVE2 — shared persona disclosure', () => {
   it('every studio persona names its real base voices and sharing', () => {
-    assert.equal(PROFESSIONAL_STUDIO_VOICES.length, 21);
+    assert.equal(PROFESSIONAL_STUDIO_VOICES.length, 12); // 12-voice roster (2026-12-30)
     for (const persona of PROFESSIONAL_STUDIO_VOICES) {
       assert.ok(persona.edgeVoice.includes('Neural'), persona.speakerId);
       assert.ok(persona.geminiVoice.length > 0, persona.speakerId);
@@ -114,19 +114,14 @@ describe('VOICE WAVE2 — shared persona disclosure', () => {
       assert.match(d.summary, /Edge locale voice \(fallback\):/);
       assert.match(d.summary, /Gemini studio voice \(primary\):/);
     }
-    // Oliver's Gemini voice is unique; Natasha (Edge) shared by Freya;
-    // Reginald has his own Edge Oliver voice (audit 6.4).
-    const oliver = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === 'speaker_17')!;
-    assert.equal(getStudioVoiceDisclosure(oliver).sharedGeminiVoiceWith.length, 0);
-    const freya = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === 'speaker_21')!;
-    assert.ok(
-      getStudioVoiceDisclosure(freya).sharedEdgeVoiceWith.some((n) => n.includes('Natasha'))
-    );
-    const reginald = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === 'speaker_23')!;
-    const rd = getStudioVoiceDisclosure(reginald);
-    assert.equal(reginald.edgeVoice, 'en-GB-OliverNeural');
-    assert.equal(rd.sharedEdgeVoiceWith.length, 0);
-    assert.match(rd.pitchShiftDisclosure || '', /-12Hz/);
+    // Adrian's Gemini voice is unique in the full roster; Niamh's Edge
+    // Emily is shared with the Scottish persona and disclosed as such.
+    const adrian = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === 'voice_v2_gb_m')!;
+    assert.equal(getStudioVoiceDisclosure(adrian).sharedGeminiVoiceWith.length, 0);
+    assert.equal(adrian.edgeVoice, 'en-GB-OliverNeural');
+    const niamh = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === 'voice_v2_ie_f')!;
+    assert.ok(getStudioVoiceDisclosure(niamh).sharedEdgeVoiceWith.length > 0);
+    assert.match(getStudioVoiceDisclosure(niamh).edgeSummary, /shared with/);
   });
 
   it('Gemini voices are distinct per studio persona', () => {
@@ -155,11 +150,14 @@ describe('VOICE WAVE2 — shared persona disclosure', () => {
       assert.ok(serverChar, persona.speakerId);
       assert.equal(persona.edgeVoice, serverChar.edgeVoice, persona.speakerId);
       assert.equal(persona.geminiVoice, serverChar.voiceName, persona.speakerId);
+      // Client IELTS_SPEAKERS is the legacy dialogue registry; studio
+      // voice_v2 personas resolve server-side. Where a client entry
+      // exists it must agree with the server character.
       const client = IELTS_SPEAKERS[persona.speakerId];
-      assert.ok(client, persona.speakerId);
-      assert.equal(client.edgeVoiceName, serverChar.edgeVoice, persona.speakerId);
-      assert.equal(client.geminiVoiceName, serverChar.voiceName, persona.speakerId);
-      assert.ok(client.voiceDisclosure?.summary.includes(serverChar.edgeVoice));
+      if (client) {
+        assert.equal(client.edgeVoiceName, serverChar.edgeVoice, persona.speakerId);
+        assert.equal(client.geminiVoiceName, serverChar.voiceName, persona.speakerId);
+      }
     }
     for (const character of Object.values(IELTS_CHARACTERS)) {
       assert.ok(character.voiceDisclosure, character.id);

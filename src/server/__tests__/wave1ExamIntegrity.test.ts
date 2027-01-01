@@ -145,7 +145,7 @@ test('sample/model provenance: verbatim sample blocked, own essay not blocked', 
   assert.equal(isSampleOrModelText(own, [sample]), false);
   assert.equal(isSampleOrModelText('Too short to be a sample.', [sample]), false);
   assert.ok(writingSrc.includes('blockSampleTextScoring'), 'writing scoring funnel guarded');
-  assert.ok(examSrc.includes('isSampleOrModelText(task1Essay'), 'full-mock writing guarded');
+  assert.ok(examSrc.includes('isSampleOrModelText(submittedTask1Essay'), 'full-mock writing guarded');
   assert.ok(examSrc.includes('sampleTextExcluded'), 'provenance marked in results');
 });
 

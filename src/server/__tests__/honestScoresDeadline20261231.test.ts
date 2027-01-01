@@ -267,12 +267,13 @@ test('CD exam component adopts server deadlines in strict mode only (Practice se
   assert.ok(src.includes("verifyStageDeadline('listening')"));
   assert.ok(src.includes("verifyStageDeadline('reading')"));
   assert.ok(src.includes("verifyStageDeadline('writing')"));
-  assert.ok(src.includes('verifyStageDeadline(examStageRef.current)'), 'final submit presents token');
+  assert.ok(src.includes('stage === examStageRef.current'), 'final submit includes current stage');
+  assert.ok(src.includes('await verifyStageDeadline(stage)'), 'final submit awaits verdicts before scoring');
   assert.ok(
     src.includes('if (!isStrictExam || hasSubmittedRef.current) return;'),
     'stage-entry request gated to strict CD'
   );
-  assert.ok(src.includes('if (!isStrictExam) return;'), 'verify gated to strict CD');
+  assert.ok(src.includes('if (!isStrictExam) return Promise.resolve(null);'), 'verify gated to strict CD');
   assert.ok(src.includes('deadlineSourceLabel(deadlineGrants[examStage])'), 'source labelled in header');
   assert.ok(src.includes('data-testid="cd-deadline-verification"'), 'verdict labelled in results');
   const client = read('src/services/examDeadlineClient.ts');

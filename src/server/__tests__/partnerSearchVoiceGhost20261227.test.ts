@@ -38,11 +38,11 @@ test('voice settings disclosure: no ghost Alistair/Northern names, sharing still
       assert.match(d.geminiSummary, /shared with |also used/, persona.speakerId);
     }
   }
-  // Oliver/Eleanor fallback sharing was entirely ghost names before.
-  const oliver = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === 'speaker_17')!;
+  // Fallback sharing with non-grid personas is disclosed generically.
+  const niamh = PROFESSIONAL_STUDIO_VOICES.find((v) => v.speakerId === 'voice_v2_ie_f')!;
   assert.match(
-    getStudioVoiceDisclosure(oliver).edgeSummary,
-    /en-GB-ThomasNeural, shared with other BandSprint personas not listed here/
+    getStudioVoiceDisclosure(niamh).edgeSummary,
+    /en-IE-EmilyNeural, shared with other BandSprint personas? not listed here/
   );
 });
 
@@ -68,8 +68,11 @@ test('speaking page cannot start invisible after 404 → Home', () => {
   const app = read('src/App.tsx');
   // CSS-only route entrance keyed by route, starting at opacity
   // 0.35 — never 0, so a route cannot start invisible.
-  assert.match(app, /className="page-shell bs-route-enter"/);
-  assert.match(app, /starts at opacity 0\.35, never 0/);
+  assert.match(app, /className=\{routeTransitionClass\(hideExamChrome\)\}/);
+  const logic = read('src/components/common/premiumEffectsLogic.ts');
+  assert.match(logic, /'page-shell bs-route-enter/);
+  const css = read('src/index.css');
+  assert.match(css, /@keyframes bs-route-enter \{\s*from \{\s*opacity: 0\.35;/); // never 0
   assert.doesNotMatch(app, /initial=\{isFullScreenSection \? \{ opacity: 0 \}/);
   const selector = read('src/components/speaking/SpeakingModeSelector.tsx');
   assert.doesNotMatch(selector, /className="[^"]*animate-fade-in/);

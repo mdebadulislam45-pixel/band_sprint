@@ -175,7 +175,7 @@ export const AIRewriter: React.FC<AIRewriterProps> = ({ onShowToast }) => {
                 {result.linkingSuggestions.map((s, i) => (
                   <li key={i} className="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
                     • {s.suggestion}
-                    <span className="block text-amber-700 dark:text-amber-300/80 mt-0.5">বাংলা: {s.bangla}</span>
+                    <span className="block text-amber-700 dark:text-amber-300/80 mt-0.5"><span lang="bn">বাংলা</span>: <span lang="bn">{s.bangla}</span></span>
                   </li>
                 ))}
               </ul>

@@ -283,7 +283,7 @@ export const AISpeakingPartnerCard: React.FC<AISpeakingPartnerCardProps> = ({
                     </span>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{persona.tagline}</p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 italic">{persona.banglaLine}</p>
+                  <p lang="bn" className="text-[11px] text-slate-500 dark:text-slate-400 italic">{persona.banglaLine}</p>
                   <span className="inline-block text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60 rounded-full px-2 py-0.5">
                     Best for: {persona.bestFor}
                   </span>

@@ -120,6 +120,7 @@ import {
   deadlineSourceLabel,
   mergeDeadlineGrant,
   requestStageDeadline,
+  summarizeDeadlineEnforcement,
   verifyStageSubmission,
   type ExamDeadlineGrant,
   type ExamDeadlineVerdict
@@ -440,6 +441,10 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   const [deadlineVerdicts, setDeadlineVerdicts] = useState<Partial<Record<CdStage, ExamDeadlineVerdict>>>({});
   const deadlineRequestedRef = useRef<Set<string>>(new Set());
   const deadlineVerifiedRef = useRef<Set<string>>(new Set());
+  const deadlineVerdictsRef = useRef<Partial<Record<CdStage, ExamDeadlineVerdict>>>({});
+  const deadlineVerifyPromisesRef = useRef<
+    Map<string, Promise<ExamDeadlineVerdict | null>>
+  >(new Map());
   const deadlinePendingRef = useRef<Map<string, Promise<ExamDeadlineGrant>>>(new Map());
   const [deadlineEpoch, setDeadlineEpoch] = useState(0);
   const [showSpeakingSuite, setShowSpeakingSuite] = useState(false);
@@ -476,26 +481,48 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   );
 
   // Present a stage's token to verify-submission (strict CD only).
-  // Fire-and-forget: scoring is local, but the verdict is recorded
-  // and labelled — offline/no-token is unverified, never on-time.
+  // Called on every transition and at final submit; the promise is
+  // cached per stage and final submit AWAITS all of them before
+  // scoring, so a server past-deadline verdict actually excludes
+  // the stage instead of being advisory. Offline/no-token verdicts
+  // stay unverified (labelled fallback), never on-time.
   const verifyStageDeadline = useCallback(
-    (stage: CdStage) => {
-      if (!isStrictExam) return;
+    (stage: CdStage): Promise<ExamDeadlineVerdict | null> => {
+      if (!isStrictExam) return Promise.resolve(null);
       const key = `${sessionIdRef.current}:${stage}`;
-      if (deadlineVerifiedRef.current.has(key)) return;
+      const cached = deadlineVerifyPromisesRef.current.get(key);
+      if (cached) return cached;
       deadlineVerifiedRef.current.add(key);
-      void (async () => {
+      const promise = (async (): Promise<ExamDeadlineVerdict | null> => {
         const pending = deadlinePendingRef.current.get(key);
         const grant = pending ? await pending.catch((): null => null) : deadlineGrantsRef.current[stage];
         const verdict = await verifyStageSubmission({ grant: grant ?? null });
-        if (!key.startsWith(`${sessionIdRef.current}:`)) return;
+        if (!key.startsWith(`${sessionIdRef.current}:`)) return verdict;
+        deadlineVerdictsRef.current = { ...deadlineVerdictsRef.current, [stage]: verdict };
         setDeadlineVerdicts((prev) => ({ ...prev, [stage]: verdict }));
         if (verdict.reason === 'past_deadline') {
           onShowToast(
-            `${CD_STAGE_LABELS[stage]} was submitted past the server deadline${verdict.lateBySec ? ` (by ${verdict.lateBySec}s)` : ''}.`
+            `${CD_STAGE_LABELS[stage]} was submitted past the server deadline${verdict.lateBySec ? ` (by ${verdict.lateBySec}s)` : ''} — excluded from the strict score.`
           );
         }
+        return verdict;
       })();
+      deadlineVerifyPromisesRef.current.set(key, promise);
+      // Unverified (offline/no-token) verdicts are not final: if
+      // connectivity or a server grant arrives by final submit, the
+      // stage is re-verified then instead of reusing the offline
+      // verdict. Definitive server verdicts stay cached.
+      void promise.then((verdict) => {
+        if (
+          verdict &&
+          verdict.ok === null &&
+          deadlineVerifyPromisesRef.current.get(key) === promise
+        ) {
+          deadlineVerifyPromisesRef.current.delete(key);
+          deadlineVerifiedRef.current.delete(key);
+        }
+      });
+      return promise;
     },
     [isStrictExam, onShowToast]
   );
@@ -1908,16 +1935,53 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
   // Early Finish (strict): untouched skills are marked Unassessed —
   // not scored 0, not averaged into the overall. Time-expired skills
   // were presented, so they stay assessed.
-  const handleFinalSubmit = (opts?: {
+  const handleFinalSubmit = async (opts?: {
     speakingSkipped?: boolean;
     speakingCompleted?: boolean;
     speakingExpired?: boolean;
   }) => {
     if (hasSubmittedRef.current) return;
     hasSubmittedRef.current = true;
-    // Present the current stage's token; earlier stages were verified
-    // on their transitions. Strict CD only (helper gates Practice).
-    verifyStageDeadline(examStageRef.current);
+    // Snapshot answers at lock time: strict submit awaits server
+    // deadline verdicts before scoring, and edits during that wait
+    // must not change the submitted attempt.
+    const submittedAnswers = { ...userAnswers };
+    const submittedTask1Essay = task1Essay;
+    const submittedTask2Essay = task2Essay;
+    const submittedTask1WordCount = task1WordCount;
+    const submittedTask2WordCount = task2WordCount;
+    // Deadline enforcement (strict CD only; Practice untouched):
+    // present every entered stage's token and AWAIT the server
+    // verdicts before scoring/recording. Past-deadline/invalid
+    // stages are rejected from strict scoring below; offline/no-
+    // token stages keep the labelled unverified fallback.
+    let deadlineRejectedStages: CdStage[] = [];
+    let deadlineUnverifiedStages: CdStage[] = [];
+    if (isStrictExam) {
+      const enteredStages = CD_STAGE_ORDER.filter(
+        (stage) =>
+          deadlineGrantsRef.current[stage] ||
+          completedSections.includes(stage) ||
+          stage === examStageRef.current
+      );
+      const verdictEntries = await Promise.all(
+        enteredStages.map(
+          async (stage) => [stage, await verifyStageDeadline(stage)] as const
+        )
+      );
+      const summary = summarizeDeadlineEnforcement(
+        Object.fromEntries(verdictEntries) as Partial<
+          Record<CdStage, ExamDeadlineVerdict | null>
+        >
+      );
+      deadlineRejectedStages = summary.rejectedStages;
+      deadlineUnverifiedStages = summary.unverifiedStages;
+      if (deadlineRejectedStages.length > 0) {
+        onShowToast(
+          `${deadlineRejectedStages.map((stage) => CD_STAGE_LABELS[stage]).join(', ')} rejected by the server deadline check — excluded from the strict score.`
+        );
+      }
+    }
     setShowReviewModal(false);
     setShowExitConfirmModal(false);
     setShowSkipSpeakingConfirm(false);
@@ -1945,20 +2009,25 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
             (s) =>
               unassessedSkills.includes(s) ||
               getUntouchedNow().includes(s) ||
+              deadlineRejectedStages.includes(s) ||
               (s === 'speaking' && effectiveSpeakingOutcome === 'skipped')
           )
-        : [];
+        : [...deadlineRejectedStages];
     if (unassessedNow.length > 0) setUnassessedSkills(unassessedNow);
     if (effectiveSpeakingOutcome !== speakingOutcome) {
       setSpeakingOutcome(effectiveSpeakingOutcome);
     }
-    const scoredSkills = (
+    const enteredScoredSkills = (
       isStrictExam && !standaloneSkill
         ? (['listening', 'reading', 'writing'] as const).filter(
-            (s) => !unassessedNow.includes(s)
+            (s) => !unassessedNow.includes(s) || deadlineRejectedStages.includes(s)
           )
         : resolveScoredSkills(standaloneSkill, activeSkill)
     ) as Array<'listening' | 'reading' | 'writing'>;
+    // Server-rejected stages do not score, standalone included.
+    const scoredSkills = enteredScoredSkills.filter(
+      (s) => !deadlineRejectedStages.includes(s)
+    );
     const scoresListening = scoredSkills.includes('listening');
     const scoresReading = scoredSkills.includes('reading');
     const scoresWriting = scoredSkills.includes('writing');
@@ -1967,7 +2036,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     let readingCorrect = 0;
 
     currentSet.questions.forEach((q) => {
-      const userAns = userAnswers[q.id] || '';
+      const userAns = submittedAnswers[q.id] || '';
       const isCorrect = isListeningAnswerCorrect(q as any, userAns);
 
       if (scoresListening && q.section === 'listening' && isCorrect) listeningCorrect++;
@@ -2029,8 +2098,8 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     // Corpus = every set's models, not just the current paper: a
     // cross-set sample is still sample text.
     const sampleCorpus = MOCK_EXAM_SETS.flatMap((s) => [s.task1Model, s.modelEssay]);
-    const task1IsSampleText = isSampleOrModelText(task1Essay, sampleCorpus);
-    const task2IsSampleText = isSampleOrModelText(task2Essay, sampleCorpus);
+    const task1IsSampleText = isSampleOrModelText(submittedTask1Essay, sampleCorpus);
+    const task2IsSampleText = isSampleOrModelText(submittedTask2Essay, sampleCorpus);
     const sampleTextExcluded = task1IsSampleText || task2IsSampleText;
     if (task1IsSampleText || task2IsSampleText) {
       onShowToast(
@@ -2039,8 +2108,8 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     }
     const writingEvaluation = scoresWriting
       ? evaluateCDIELTSWritingSuite(
-      task1IsSampleText ? '' : task1Essay,
-      task2IsSampleText ? '' : task2Essay,
+      task1IsSampleText ? '' : submittedTask1Essay,
+      task2IsSampleText ? '' : submittedTask2Essay,
       resolvedTask1Prompt,
       currentSet.writingPrompt,
       {
@@ -2064,6 +2133,9 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
     // embedded Speaking suite keeps its own band result, so a completed
     // Speaking stage without a handed-back band still yields a partial
     // overall from Listening/Reading/Writing — never a fake 4-skill one.
+    const effectiveSpeakingBand = deadlineRejectedStages.includes('speaking')
+      ? null
+      : speakingBand;
     const overall =
       isStrictExam && !standaloneSkill
         ? computeOverallFromAssessed({
@@ -2071,18 +2143,20 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
               listening: lBand,
               reading: rBand,
               writing: wBand,
-              speaking: speakingBand
+              speaking: effectiveSpeakingBand
             },
             expected: CD_STAGE_ORDER,
             unassessed: unassessedNow
           })
         : null;
     const completedSkills = {
-      listening: scoredSkills.includes('listening'),
-      reading: scoredSkills.includes('reading'),
+      listening: enteredScoredSkills.includes('listening'),
+      reading: enteredScoredSkills.includes('reading'),
       // Sample text is not a completed Writing skill.
-      writing: scoredSkills.includes('writing') && !sampleTextExcluded,
-      speaking: effectiveSpeakingOutcome === 'completed'
+      writing: enteredScoredSkills.includes('writing') && !sampleTextExcluded,
+      speaking:
+        effectiveSpeakingOutcome === 'completed' &&
+        !deadlineRejectedStages.includes('speaking')
     };
     const examType =
       isStrictExam && !standaloneSkill
@@ -2101,16 +2175,16 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       readingTotal,
       readingBand: rBand,
       writingBand: wBand,
-      speakingBand,
+      speakingBand: effectiveSpeakingBand,
       speakingOutcome: effectiveSpeakingOutcome,
       overallBand: overall ? overall.overallBand : (null as number | null),
       overallIsPartial: overall ? overall.isPartial : false,
       assessedSkills: overall ? overall.assessedSkills : scoredSkills,
       unassessedSkills: overall ? overall.unassessedSkills : unassessedNow,
-      wordCount: task2WordCount,
-      task1WordCount,
-      task1Essay,
-      task2Essay,
+      wordCount: submittedTask2WordCount,
+      task1WordCount: submittedTask1WordCount,
+      task1Essay: submittedTask1Essay,
+      task2Essay: submittedTask2Essay,
       task1Prompt: resolvedTask1Prompt,
       writingPrompt: currentSet.writingPrompt,
       task1Type: currentSet.task1Type,
@@ -2121,6 +2195,14 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       sampleTextExcluded: { task1: task1IsSampleText, task2: task2IsSampleText },
       deadlineSources: Object.fromEntries(
         CD_STAGE_ORDER.map((stage) => [stage, deadlineGrantsRef.current[stage]?.source ?? null])
+      ),
+      deadlineLateSkills: deadlineRejectedStages,
+      deadlineUnverifiedSkills: deadlineUnverifiedStages,
+      deadlineVerdictReasons: Object.fromEntries(
+        CD_STAGE_ORDER.map((stage) => [
+          stage,
+          deadlineVerdictsRef.current[stage]?.reason ?? null
+        ])
       ),
       writingEvaluation,
       examType,
@@ -2133,11 +2215,17 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
       readingBand: rBand,
       listeningBand: lBand,
       writingBand: wBand,
-      speakingBand,
+      speakingBand: effectiveSpeakingBand,
+      ...(isStrictExam
+        ? {
+            deadlineLateSkills: deadlineRejectedStages,
+            deadlineUnverifiedSkills: deadlineUnverifiedStages
+          }
+        : {}),
       // Sample words never count toward the candidate's word total.
       wordCount: scoresWriting
-        ? (task2IsSampleText ? 0 : task2WordCount) +
-          (task1IsSampleText ? 0 : task1WordCount)
+        ? (task2IsSampleText ? 0 : submittedTask2WordCount) +
+          (task1IsSampleText ? 0 : submittedTask1WordCount)
         : 0,
       sampleTextExcluded,
       provenance: {
@@ -2328,7 +2416,7 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
                         ? 'not server-verified (offline/no token)'
                         : verdict.ok
                           ? `server-verified ${verdict.reason.replace('_', ' ')}`
-                          : `past server deadline${verdict.lateBySec ? ` by ${verdict.lateBySec}s` : ''}`;
+                          : `past server deadline${verdict.lateBySec ? ` by ${verdict.lateBySec}s` : ''} — excluded from strict score`;
                     return `${CD_STAGE_LABELS[stage]}: ${source === 'server' ? 'server-anchored' : 'offline fallback'} — ${verdictText}`;
                   })
                   .join(' · ') || 'Deadline: local clock (server check pending)'}
@@ -2434,6 +2522,8 @@ export const CDIELTSExamMode: React.FC<CDIELTSExamModeProps> = ({
           setDeadlineVerdicts({});
           deadlineRequestedRef.current = new Set();
           deadlineVerifiedRef.current = new Set();
+          deadlineVerdictsRef.current = {};
+          deadlineVerifyPromisesRef.current = new Map();
           deadlinePendingRef.current = new Map();
           setDeadlineEpoch((e) => e + 1);
           const firstStage: CdStage = retakeFirstStage;

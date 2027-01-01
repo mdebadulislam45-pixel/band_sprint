@@ -401,8 +401,8 @@ export const Beginner101: React.FC<Beginner101Props> = ({ onNavigate }) => {
                     data-testid={`beginner101-bangla-${idx}`}
                     className="mt-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold text-xs"
                   >
-                    <span className="text-[10px] font-mono text-emerald-700 uppercase mr-1">বাংলা ব্যাখ্যা:</span>
-                    <span>{item.banglaMeaning}</span>
+                    <span lang="bn" className="text-[10px] font-mono text-emerald-700 uppercase mr-1">বাংলা ব্যাখ্যা:</span>
+                    <span lang="bn">{item.banglaMeaning}</span>
                   </div>
                 )}
                 <p className="mt-2 text-xs text-slate-600 leading-relaxed">{item.def}</p>

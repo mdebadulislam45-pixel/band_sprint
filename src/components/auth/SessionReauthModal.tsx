@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { reauthForServerSession, reauthWithGoogleForServerSession, requestPasswordReset } from '../../services/authService';
 import { SESSION_RESTORED_EVENT, SESSION_REAUTH_CANCELLED_EVENT } from '../../services/ttsClient';
+import { useModalDialog } from '../common/useModalDialog';
 
 export const SessionReauthModal: React.FC<{ email?: string; name?: string; onClose: () => void; onShowToast: (m: string) => void }> = ({ email = '', name, onClose, onShowToast }) => {
   const [password, setPassword] = useState('');
@@ -22,6 +23,12 @@ export const SessionReauthModal: React.FC<{ email?: string; name?: string; onClo
     return () => clearTimeout(t);
   }, [resendIn]);
   const cancel = () => { window.dispatchEvent(new CustomEvent(SESSION_REAUTH_CANCELLED_EVENT)); onClose(); };
+  // Escape, focus trap, initial + return focus, scroll lock. This modal
+  // is mounted only while shown, so isOpen is constant true; Escape
+  // takes the same cancel path as "Not now" (cancelled event + close).
+  // The password field's autoFocus is inside the dialog, so the hook
+  // does not steal it.
+  const dialogRef = useModalDialog({ isOpen: true, onClose: cancel });
   const done = () => { window.dispatchEvent(new CustomEvent(SESSION_RESTORED_EVENT)); onShowToast('Studio voices restored — playing now.'); onClose(); };
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); if (busy) return; setBusy(true); setError('');
@@ -43,7 +50,7 @@ export const SessionReauthModal: React.FC<{ email?: string; name?: string; onClo
     else setError(res.error || 'The reset email could not be sent.');
   };
   return (
-    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Restore studio voices">
+    <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label="Restore studio voices">
       <div className="w-full max-w-md rounded-3xl bg-white dark:bg-[#11201E] p-6 shadow-2xl text-[#0E1F1E] dark:text-white">
         {mode === 'confirm' && (<>
           <h2 className="text-xl font-black">Set your new password</h2>

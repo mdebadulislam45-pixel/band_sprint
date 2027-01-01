@@ -205,10 +205,10 @@ describe('Barnaby overlay blocking', () => {
   });
 
   it('expanded dismiss is a 44px tap target inside the footprint', () => {
-    // Hide X stays inside the footprint (locked); the 28px visual
-    // button carries an invisible -inset-2 hit area = 44px target.
+    // Hide X stays inside the footprint (locked) and is now a real
+    // 44px button (h-11 w-11) around the 28px visual chip.
     const floating = readSrc('src/components/FloatingBarnaby.tsx');
-    assert.match(floating, /flex h-7 w-7 items-center justify-center rounded-full after:absolute after:-inset-2/);
+    assert.match(floating, /absolute top-0 right-0 z-30 flex h-11 w-11 min-h-\[44px\] min-w-\[44px\]/);
   });
 });
 

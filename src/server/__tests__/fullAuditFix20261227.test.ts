@@ -155,7 +155,7 @@ describe('Full-audit fixes 2026-12-27', () => {
     assert.match(room, /provenance: \{ mode, source: 'cd_writing_room'/);
     const examMode = read('src/components/cdielts/CDIELTSExamMode.tsx');
     assert.match(examMode, /sampleTextExcluded,/);
-    assert.match(examMode, /writing: scoredSkills\.includes\('writing'\) && !sampleTextExcluded/);
+    assert.match(examMode, /writing: enteredScoredSkills\.includes\('writing'\) && !sampleTextExcluded/);
   });
 
   it('grammar explanation refs follow the shuffled display order', () => {

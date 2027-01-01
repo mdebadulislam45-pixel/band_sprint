@@ -28,6 +28,7 @@ import {
 } from '../../services/examSetupService';
 import { soundManager } from '../../utils/audioEffects';
 import { MockSetCardsPicker } from '../common/MockSetCardsPicker';
+import { useModalDialog } from '../common/useModalDialog';
 
 interface ExamSetupProps {
   isOpen: boolean;
@@ -78,6 +79,10 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
       setHasDate(fresh.examDate !== null);
     }
   }, [isOpen]);
+
+  // Escape, focus trap, initial + return focus, scroll lock. This is
+  // the pre-exam setup dialog, not the exam room itself.
+  const dialogRef = useModalDialog({ isOpen, onClose });
 
   const daysLeft = useMemo(() => daysUntilExam(setup.examDate), [setup.examDate]);
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
@@ -133,7 +138,7 @@ export const ExamSetup: React.FC<ExamSetupProps> = ({ isOpen, onClose, onNavigat
   const selectedSet = MOCK_EXAM_SETS.find((s) => s.id === setup.mockSetId) || MOCK_EXAM_SETS[0];
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] overflow-y-auto" role="dialog" aria-label="Exam setup">
+    <div ref={dialogRef} tabIndex={-1} className="fixed inset-0 z-50 bg-[#F7F9F8] dark:bg-[#0B1514] text-[#0E1F1E] dark:text-[#EEF3F1] overflow-y-auto" role="dialog" aria-modal="true" aria-label="Exam setup">
       {/* Official-style top bar */}
       <div className="sticky top-0 z-10 bg-white dark:bg-[#11201E] border-b-2 border-[#0F4C45] dark:border-[#1F8A70]">
         <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">

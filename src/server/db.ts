@@ -426,6 +426,7 @@ class DatabaseStore {
     examDeadlineIssuances?: Record<string, {
       key: string; sub: string | null; sid: string; stage: string;
       token: string; iat: number; deadlineAt: number;
+      setId?: string | null; durationSec?: number;
     }>;
     reminderSchedules?: Record<string, import('./pushService.ts').ReminderScheduleRecord>;
     /** Denylist for logged-out signed-session jtis: jti -> token exp. */
@@ -690,6 +691,7 @@ class DatabaseStore {
   public saveExamDeadlineIssuance(rec: {
     key: string; sub: string | null; sid: string; stage: string;
     token: string; iat: number; deadlineAt: number;
+    setId?: string | null; durationSec?: number;
   }): void {
     if (!isPlainStoreObject(this.data.examDeadlineIssuances)) this.data.examDeadlineIssuances = {};
     this.data.examDeadlineIssuances[rec.key] = rec;

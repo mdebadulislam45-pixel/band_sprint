@@ -141,7 +141,7 @@ describe('studio voice phrase/partner surfaces report real phases', () => {
     assert.doesNotMatch(panel, /speechSynthesis\?\.cancel/);
     assert.match(panel, /subscribePlaybackOwner/);
     assert.match(panel, /lastUrlKeyRef/);
-    assert.match(panel, /setSession\(startSession\(partner\.id, nextMode, nextDifficulty\)\)/);
+    assert.match(panel, /setSession\(startSession\(partner\.id, nextMode, nextDifficulty, targetBand\)\)/);
   });
 });
 

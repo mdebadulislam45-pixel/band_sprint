@@ -1840,8 +1840,8 @@ const _LegacyReadingVocabLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack
 
               {/* Bangla Meaning Box */}
               <div className="mt-2.5 p-2.5 rounded-xl bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 text-xs font-medium flex items-start gap-1.5">
-                <span className="font-bold text-amber-300 shrink-0">বাংলা অর্থ:</span>
-                <span>{activeTooltip.banglaMeaning}</span>
+                <span lang="bn" className="font-bold text-amber-300 shrink-0">বাংলা অর্থ:</span>
+                <span lang="bn">{activeTooltip.banglaMeaning}</span>
               </div>
 
               <p className="mt-2.5 text-xs text-slate-200 leading-relaxed">{activeTooltip.definition}</p>
@@ -2033,7 +2033,7 @@ const _LegacyReadingVocabLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack
                             >
                               🇬🇧 EN
                             </button>
-                            <button
+                            <button lang="bn"
                               type="button"
                               onClick={() => setBilingualLang((p) => ({ ...p, [langKey]: 'bn' }))}
                               className={`px-1.5 py-0.5 rounded font-bold transition cursor-pointer ${
@@ -2051,7 +2051,7 @@ const _LegacyReadingVocabLab: React.FC<ReadingLabProps> = ({ onShowToast, onBack
                       <div className="text-[11px] leading-relaxed text-slate-700 dark:text-slate-300">
                         {activeLang === 'bn' ? (
                           <p>
-                            <strong>ফাঁদ বিশ্লেষণ (Bengali Trap Note):</strong> {q.explanationBn}
+                            <strong><span lang="bn">ফাঁদ বিশ্লেষণ</span> (Bengali Trap Note):</strong> <span lang="bn">{q.explanationBn}</span>
                           </p>
                         ) : (
                           <p>

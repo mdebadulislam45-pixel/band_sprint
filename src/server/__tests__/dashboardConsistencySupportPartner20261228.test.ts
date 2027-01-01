@@ -229,14 +229,17 @@ test('study plan: same user + sprint brief as dashboard; countdown from examDate
 });
 
 // ---------------------------------------------------------------- partner
-test('partner chat: Clara reply says Lovely once, not praise + catchphrase', () => {
+test('partner chat: Clara reply has no praise + catchphrase double', () => {
   const longAnswer =
     'Yesterday I went to the market with my family because we needed fresh fish and vegetables for dinner, and afterwards we walked home together through the quiet streets near our house.';
   const reply = partnerReply(startSession('clara', 'free'), longAnswer, { hadAudio: false });
-  assert.equal((reply.partnerText.match(/lovely/gi) || []).length, 1, reply.partnerText);
+  // Humanized partner (2026-12-31): praise varies, catchphrase is not
+  // forced into every reply — but never praise + catchphrase stacked.
+  assert.ok((reply.partnerText.match(/lovely/gi) || []).length <= 1, reply.partnerText);
+  assert.doesNotMatch(reply.partnerText, /lovely[\s\S]*good start|good start[\s\S]*lovely/i);
 
   const greeting = partnerReply(startSession('clara', 'free'), 'Hello!', { hadAudio: false });
-  assert.equal((greeting.partnerText.match(/lovely/gi) || []).length, 1, greeting.partnerText);
+  assert.ok((greeting.partnerText.match(/lovely/gi) || []).length <= 1, greeting.partnerText);
 });
 
 test('partner live transcript: cumulative/resent chunks never duplicate Lovely', () => {

@@ -76,6 +76,6 @@ describe('Barnaby drawer Listen fallback', () => {
 
   it('dock footprint reserves full 44px quick-action strip', () => {
     assert.ok(BARNABY_UTILITY_STRIP_HEIGHT >= 48);
-    assert.equal(getBarnabyFootprint(390).height, 76 + BARNABY_UTILITY_STRIP_HEIGHT);
+    assert.equal(getBarnabyFootprint(390).height, 52 + BARNABY_UTILITY_STRIP_HEIGHT); // 52px phone character + strip
   });
 });

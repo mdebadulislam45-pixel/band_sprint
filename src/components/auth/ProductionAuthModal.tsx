@@ -880,10 +880,10 @@ export const ProductionAuthModal: React.FC<ProductionAuthModalProps> = ({
                     <h2 className="font-display text-3xl font-bold tracking-tight leading-tight text-white">
                       {authMode === 'signin'
                         ? 'Pick up your personalized IELTS plan right where you left off.'
-                        : 'Smarter than a ৳20,000 coaching batch — built around your aim band.'}
+                        : <>{"Smarter than a "}<span lang="bn">৳</span>{"20,000 coaching batch — built around your aim band."}</>}
                     </h2>
                     <p className="text-sm text-[#EEF3F1]/80 leading-relaxed">
-                      Skip rigid traffic commutes and generic lectures. Get instant 4-criteria rubric feedback, private 24/7 AI speaking simulations, and English + বাংলা trap explanations.
+                      Skip rigid traffic commutes and generic lectures. Get instant 4-criteria rubric feedback, private 24/7 AI speaking simulations, and English + <span lang="bn">বাংলা</span> trap explanations.
                     </p>
                   </div>
 

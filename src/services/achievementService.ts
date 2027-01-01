@@ -263,12 +263,13 @@ export function mergeAchievementsState(
     }
   }
 
+  // Pinned badges are a replaceable list, not a union: the newer
+  // state wins outright, including an empty list. The old
+  // non-empty preference resurrected badges the user had unpinned
+  // (unpin-all could never sync). Ties keep local for determinism
+  // within one merge direction; unlocked badges still union above.
   const pinnedBadgeIds =
-    remote.updatedAt >= local.updatedAt && remote.pinnedBadgeIds.length > 0
-      ? remote.pinnedBadgeIds
-      : local.pinnedBadgeIds.length > 0
-      ? local.pinnedBadgeIds
-      : remote.pinnedBadgeIds;
+    remote.updatedAt > local.updatedAt ? remote.pinnedBadgeIds : local.pinnedBadgeIds;
 
   return sanitizeAchievementsState({
     unlockedAtById: mergedUnlocked,

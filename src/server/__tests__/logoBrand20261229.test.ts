@@ -38,10 +38,11 @@ describe('BandSprint logo (2026-12-29)', () => {
     const vite = read('vite.config.ts');
     assert.match(vite, /src: '\/favicon\.svg\?v=3'[\s\S]*?type: 'image\/svg\+xml'/);
     assert.match(vite, /bandsprint-maskable-512-v3\.png/);
-    const manifest = JSON.parse(read('public/manifest.webmanifest'));
-    assert.equal(manifest.icons[0].src, '/favicon.svg?v=3');
-    assert.equal(manifest.icons[0].type, 'image/svg+xml');
-    assert.ok(manifest.icons.some((i: { purpose?: string }) => i.purpose === 'maskable'));
+    // Manifest is generated from vite.config.ts (single source);
+    // no hand-written public/manifest.webmanifest duplicate.
+    assert.equal(fs.existsSync(path.join(repoRoot, 'public/manifest.webmanifest')), false);
+    assert.match(vite, /purpose: 'maskable'/);
+    assert.match(vite, /sizes: '512x512'/);
   });
 
   it('icon generator writes real PNGs at the declared sizes', () => {

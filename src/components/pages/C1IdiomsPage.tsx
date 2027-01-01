@@ -575,10 +575,10 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
 
                     {/* Bangla Meaning */}
                     <div className="mb-3 p-2.5 rounded-xl bg-blue-50/70 border border-blue-100 text-blue-950 font-semibold text-xs sm:text-sm">
-                      <span className="text-[10px] uppercase font-bold text-blue-700 font-mono block mb-0.5">
+                      <span lang="bn" className="text-[10px] uppercase font-bold text-blue-700 font-mono block mb-0.5">
                         বাংলা অর্থ:
                       </span>
-                      {item.banglaMeaning}
+                      <span lang="bn">{item.banglaMeaning}</span>
                     </div>
 
                     {/* Example Sentence */}
@@ -601,7 +601,7 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
                       className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 text-xs font-bold font-bengali flex items-center gap-1 transition active:scale-95 cursor-pointer shadow-2xs"
                     >
                       <BookOpen className="w-3.5 h-3.5 text-blue-700" />
-                      <span>বিস্তারিত অর্থ ও ব্যবহার →</span>
+                      <span lang="bn">বিস্তারিত অর্থ ও ব্যবহার →</span>
                     </button>
 
                     <button
@@ -699,7 +699,7 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
               ) : (
                 <div className="space-y-4 animate-fade-in">
                   <div>
-                    <span className="text-xs uppercase tracking-wider text-emerald-600 font-bold font-mono">
+                    <span lang="bn" className="text-xs uppercase tracking-wider text-emerald-600 font-bold font-mono">
                       বাংলা অর্থ
                     </span>
                     <h2 className="text-xl sm:text-2xl font-black text-slate-900 mt-1">
@@ -816,7 +816,7 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
                       disabled={selectedAnswer !== null}
                       className={`w-full p-3.5 rounded-2xl border text-left text-xs sm:text-sm transition flex items-center justify-between ${btnStyle}`}
                     >
-                      <span>{opt.banglaMeaning}</span>
+                      <span lang="bn">{opt.banglaMeaning}</span>
                       {selectedAnswer !== null && isCorrect && (
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                       )}
@@ -919,10 +919,10 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
 
               {/* Highlighted Bangla Meaning Box */}
               <div className="p-3.5 rounded-2xl bg-amber-50/90 border border-amber-300 text-slate-900 shadow-2xs space-y-1">
-                <div className="font-mono text-[11px] uppercase font-bold text-amber-900">
+                <div lang="bn" className="font-mono text-[11px] uppercase font-bold text-amber-900">
                   বাংলা অর্থ ও ভাবার্থ:
                 </div>
-                <div className="font-bengali font-bold text-base sm:text-lg text-slate-950 leading-relaxed">
+                <div lang="bn" className="font-bengali font-bold text-base sm:text-lg text-slate-950 leading-relaxed">
                   {selectedDetailItem.banglaMeaning}
                 </div>
               </div>
@@ -941,14 +941,14 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
 
               <div className="bg-indigo-50/80 p-3 rounded-2xl border border-indigo-200 text-indigo-950 font-bengali">
                 <span className="text-[10px] uppercase font-bold text-indigo-800 block mb-0.5 font-sans">
-                  🎯 IELTS পরীক্ষায় ব্যবহারের নির্দেশিকা (Exam Suitability):
+                  🎯 IELTS <span lang="bn">পরীক্ষায় ব্যবহারের নির্দেশিকা</span> (Exam Suitability):
                 </span>
                 <div className="font-semibold text-slate-800">
                   {selectedDetailItem.ieltsSuitability === 'Writing Formal'
-                    ? 'এটি একাডেমিক রাইটিং টাস্ক ২-এর জন্য অত্যন্ত মানসম্মত ও ফরমাল অভিব্যক্তি।'
+                    ? <span lang="bn">এটি একাডেমিক রাইটিং টাস্ক ২-এর জন্য অত্যন্ত মানসম্মত ও ফরমাল অভিব্যক্তি।</span>
                     : selectedDetailItem.ieltsSuitability === 'Speaking (Recommended)'
-                    ? 'এটি স্পিকিং পার্ট ১, ২ ও ৩-এ স্বাভাবিক সাবলীলতা ও ব্যান্ড ৮+ অর্জনে অত্যন্ত কার্যকরী।'
-                    : 'এটি স্পিকিং ও অ্যাকাডেমিক রাইটিং উভয় মডিউলেই ব্যবহারের উপযোগী।'
+                    ? <span lang="bn">এটি স্পিকিং পার্ট ১, ২ ও ৩-এ স্বাভাবিক সাবলীলতা ও ব্যান্ড ৮+ অর্জনে অত্যন্ত কার্যকরী।</span>
+                    : <span lang="bn">এটি স্পিকিং ও অ্যাকাডেমিক রাইটিং উভয় মডিউলেই ব্যবহারের উপযোগী।</span>
                   }
                 </div>
               </div>
@@ -969,7 +969,7 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
                 ) : (
                   <>
                     <Copy className="w-3.5 h-3.5" />
-                    <span>কপি করুন (Copy)</span>
+                    <span><span lang="bn">কপি করুন</span> (Copy)</span>
                   </>
                 )}
               </button>
@@ -979,7 +979,7 @@ export const C1IdiomsPage: React.FC<C1IdiomsPageProps> = ({ onBack, onShowToast 
                 onClick={() => setSelectedDetailItem(null)}
                 className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-black text-white font-bold text-xs transition cursor-pointer"
               >
-                বন্ধ করুন (Close)
+                <span lang="bn">বন্ধ করুন</span> (Close)
               </button>
             </div>
           </div>

@@ -370,7 +370,7 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
                 <XCircle className="w-4 h-4 text-rose-600" />
-                <span>Missed C1/C2 Vocabulary ({missedAttempts.length}) — বাংলা অর্থ ও সংজ্ঞা</span>
+                <span>Missed C1/C2 Vocabulary ({missedAttempts.length}) — <span lang="bn">বাংলা অর্থ ও সংজ্ঞা</span></span>
               </h3>
               <div className="flex items-center gap-2">
                 <button
@@ -413,7 +413,7 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
                       </span>
                       {card.banglaPronunciation && (
                         <span className="text-[11px] font-mono text-purple-700 font-semibold">
-                          [{card.banglaPronunciation}]
+                          [<span lang="bn">{card.banglaPronunciation}</span>]
                         </span>
                       )}
                       <button
@@ -426,7 +426,7 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
                       </button>
                     </div>
                     <div className="text-xs font-bold text-amber-950 bg-amber-50/90 border border-amber-200 px-2.5 py-1 rounded-lg inline-block">
-                      বাংলা অর্থ: {card.banglaMeaning}
+                      <span lang="bn">বাংলা অর্থ</span>: <span lang="bn">{card.banglaMeaning}</span>
                     </div>
                     <p className="text-xs text-slate-600 leading-relaxed">
                       <strong className="text-slate-800">C1/C2 Definition:</strong> {card.definition}
@@ -500,7 +500,7 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-500">
-                Interactive flashcard recall testing Practice C1/C2 definitions & বাংলা অর্থ
+                Interactive flashcard recall testing Practice C1/C2 definitions & <span lang="bn">বাংলা অর্থ</span>
               </p>
             </div>
           </div>
@@ -742,13 +742,13 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
             {challengeType === 'reverse' ? (
               <>
                 <div className="text-xs font-mono font-bold uppercase tracking-wider text-indigo-600">
-                  Identify the C1/C2 Term from its Definition & বাংলা অর্থ:
+                  Identify the C1/C2 Term from its Definition & <span lang="bn">বাংলা অর্থ</span>:
                 </div>
                 <div className="max-w-xl mx-auto p-4 rounded-2xl bg-amber-50/90 border-2 border-amber-300 text-slate-900 shadow-2xs space-y-1.5">
                   <div className="text-[11px] font-mono font-bold uppercase text-amber-800">
-                    বাংলা অর্থ (Bangla Meaning):
+                    <span lang="bn">বাংলা অর্থ</span> (Bangla Meaning):
                   </div>
-                  <div className="text-base sm:text-lg font-extrabold text-slate-950">
+                  <div lang="bn" className="text-base sm:text-lg font-extrabold text-slate-950">
                     {activeCard.banglaMeaning}
                   </div>
                 </div>
@@ -761,9 +761,9 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
               <>
                 <div className="text-xs font-mono font-bold uppercase tracking-wider text-slate-400">
                   {challengeType === 'dual_meaning'
-                    ? 'Select the matching C1/C2 Definition & বাংলা অর্থ for:'
+                    ? <>{"Select the matching C1/C2 Definition & "}<span lang="bn">বাংলা অর্থ</span>{" for:"}</>
                     : challengeType === 'bangla'
-                    ? 'Select the correct বাংলা অর্থ (Bangla Meaning) for:'
+                    ? <>{"Select the correct "}<span lang="bn">বাংলা অর্থ</span>{" (Bangla Meaning) for:"}</>
                     : 'Select the accurate Practice C1/C2 Definition for:'}
                 </div>
                 <h2 className="text-2xl sm:text-4xl font-black text-slate-900 tracking-tight">
@@ -771,7 +771,7 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
                 </h2>
                 {activeCard.banglaPronunciation && (
                   <div className="text-xs font-mono text-purple-700 font-semibold">
-                    উচ্চারণ: [{activeCard.banglaPronunciation}]
+                    <span lang="bn">উচ্চারণ</span>: [<span lang="bn">{activeCard.banglaPronunciation}</span>]
                   </div>
                 )}
               </>
@@ -819,14 +819,14 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
             </div>
 
             <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 space-y-1">
-              <div className="text-[11px] font-mono font-bold uppercase text-amber-900">
+              <div lang="bn" className="text-[11px] font-mono font-bold uppercase text-amber-900">
                 বাংলা অর্থ ও ব্যাখ্যা:
               </div>
-              <div className="text-sm sm:text-base font-extrabold text-slate-950">
+              <div lang="bn" className="text-sm sm:text-base font-extrabold text-slate-950">
                 {activeCard.banglaMeaning}
               </div>
               {activeCard.banglaExplanation && (
-                <p className="text-xs text-slate-700 leading-relaxed pt-0.5">
+                <p lang="bn" className="text-xs text-slate-700 leading-relaxed pt-0.5">
                   {activeCard.banglaExplanation}
                 </p>
               )}
@@ -886,7 +886,7 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
                     {challengeType === 'dual_meaning' && (
                       <>
                         <div className="font-bold text-slate-900 text-xs sm:text-sm leading-snug">
-                          বাংলা অর্থ: {option.card.banglaMeaning}
+                          <span lang="bn">বাংলা অর্থ</span>: <span lang="bn">{option.card.banglaMeaning}</span>
                         </div>
                         <div className="text-xs text-slate-600 leading-relaxed">
                           <span className="font-mono text-[10px] uppercase font-bold text-indigo-700 mr-1">
@@ -898,7 +898,7 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
                     )}
 
                     {challengeType === 'bangla' && (
-                      <div className="font-bold text-slate-900 text-sm sm:text-base leading-snug">
+                      <div lang="bn" className="font-bold text-slate-900 text-sm sm:text-base leading-snug">
                         {option.card.banglaMeaning}
                       </div>
                     )}
@@ -919,7 +919,7 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
                         </span>
                         {option.card.banglaPronunciation && (
                           <span className="text-[11px] font-mono text-purple-700">
-                            [{option.card.banglaPronunciation}]
+                            [<span lang="bn">{option.card.banglaPronunciation}</span>]
                           </span>
                         )}
                       </div>
@@ -946,12 +946,12 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
                 {currentAttempt?.isCorrect ? (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-100 text-emerald-900 text-xs font-black">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span>সঠিক উত্তর! Correct C1/C2 Match</span>
+                    <span><span lang="bn">সঠিক উত্তর</span>! Correct C1/C2 Match</span>
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-rose-100 text-rose-900 text-xs font-black">
                     <XCircle className="w-4 h-4 text-rose-600" />
-                    <span>ভুল উত্তর · Review C1/C2 Nuance Below</span>
+                    <span><span lang="bn">ভুল উত্তর</span> · Review C1/C2 Nuance Below</span>
                   </span>
                 )}
               </div>
@@ -999,13 +999,13 @@ export const C1C2FlashcardQuiz: React.FC<C1C2FlashcardQuizProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
               <div className="p-3 rounded-xl bg-amber-50/90 border border-amber-200 space-y-1">
                 <div className="font-mono text-[10px] uppercase font-bold text-amber-900">
-                  বাংলা অর্থ ও ব্যাখ্যা (Bangla Meaning):
+                  <span lang="bn">বাংলা অর্থ ও ব্যাখ্যা</span> (Bangla Meaning):
                 </div>
-                <div className="font-extrabold text-slate-900 text-sm">
+                <div lang="bn" className="font-extrabold text-slate-900 text-sm">
                   {activeCard.banglaMeaning}
                 </div>
                 {activeCard.banglaExplanation && (
-                  <p className="text-[11px] text-slate-700 leading-relaxed">
+                  <p lang="bn" className="text-[11px] text-slate-700 leading-relaxed">
                     {activeCard.banglaExplanation}
                   </p>
                 )}

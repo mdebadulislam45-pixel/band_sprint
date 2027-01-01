@@ -8,6 +8,8 @@ import {
 export const PRACTICE_10_21_ATTEMPTS_KEY = 'bandsprint_practice_10_21_attempts_v1';
 export const PRACTICE_10_21_ATTEMPTS_EVENT = 'bandsprint_practice_10_21_updated';
 export const PRACTICE_PAPER_DRAFTS_KEY = 'bandsprint_practice_10_21_drafts_v1';
+export const PRACTICE_PAPER_DRAFT_TOMBSTONES_KEY =
+  'bandsprint_practice_10_21_draft_tombstones_v1';
 export const PRACTICE_PAPER_DRAFTS_EVENT = 'bandsprint_practice_10_21_drafts_updated';
 export const LAST_SELECTION_KEY = 'bandsprint_smart_last_selection_v1';
 
@@ -182,12 +184,84 @@ export function sanitizeDraftMap(raw: unknown): Record<string, PracticePaperDraf
   return Object.fromEntries(collected.slice(0, 8));
 }
 
+/**
+ * Paper-draft deletion tombstones: draftKey -> deletedAt. Draft maps
+ * merge by union across devices, so without tombstones a cleared
+ * draft re-uploads from any stale device (reaudit 2027-01-01 P1-2).
+ * A draft only survives its tombstone if edited after the deletion.
+ */
+export type PaperDraftTombstones = Record<string, number>;
+
+export const PAPER_DRAFT_TOMBSTONE_CAP = 32;
+
+export function sanitizePaperDraftTombstones(raw: unknown): PaperDraftTombstones {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const entries: Array<[string, number]> = [];
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const deletedAt = typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+    const key = String(k || '').slice(0, 72);
+    if (key && deletedAt) entries.push([key, deletedAt]);
+  }
+  entries.sort((a, b) => b[1] - a[1]);
+  return Object.fromEntries(entries.slice(0, PAPER_DRAFT_TOMBSTONE_CAP));
+}
+
+export function mergePaperDraftTombstones(
+  a: PaperDraftTombstones,
+  b: PaperDraftTombstones
+): PaperDraftTombstones {
+  const merged: PaperDraftTombstones = { ...sanitizePaperDraftTombstones(a) };
+  for (const [k, v] of Object.entries(sanitizePaperDraftTombstones(b))) {
+    merged[k] = Math.max(merged[k] ?? 0, v);
+  }
+  return sanitizePaperDraftTombstones(merged);
+}
+
+export function applyPaperDraftTombstones(
+  drafts: Record<string, PracticePaperDraft>,
+  tombstones: PaperDraftTombstones
+): Record<string, PracticePaperDraft> {
+  const clean = sanitizePaperDraftTombstones(tombstones);
+  if (Object.keys(clean).length === 0) return drafts;
+  return Object.fromEntries(
+    Object.entries(drafts).filter(([key, draft]) => {
+      const deletedAt = clean[key];
+      return deletedAt === undefined || draft.updatedAt > deletedAt;
+    })
+  );
+}
+
+export function loadPaperDraftTombstones(): PaperDraftTombstones {
+  if (typeof localStorage === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(PRACTICE_PAPER_DRAFT_TOMBSTONES_KEY);
+    return raw ? sanitizePaperDraftTombstones(JSON.parse(raw)) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function writePaperDraftTombstones(
+  tombstones: PaperDraftTombstones
+): PaperDraftTombstones {
+  const clean = sanitizePaperDraftTombstones(tombstones);
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(PRACTICE_PAPER_DRAFT_TOMBSTONES_KEY, JSON.stringify(clean));
+    } catch {}
+  }
+  return clean;
+}
+
 export function loadPracticePaperDrafts(): Record<string, PracticePaperDraft> {
   if (typeof localStorage === 'undefined') return {};
   try {
     const raw = localStorage.getItem(PRACTICE_PAPER_DRAFTS_KEY);
     if (!raw) return {};
-    return sanitizeDraftMap(JSON.parse(raw));
+    return applyPaperDraftTombstones(
+      sanitizeDraftMap(JSON.parse(raw)),
+      loadPaperDraftTombstones()
+    );
   } catch {
     return {};
   }
@@ -197,7 +271,10 @@ export function writePracticePaperDraftsMap(
   map: Record<string, PracticePaperDraft>,
   opts?: { silent?: boolean }
 ): Record<string, PracticePaperDraft> {
-  const clean = sanitizeDraftMap(map);
+  const clean = applyPaperDraftTombstones(
+    sanitizeDraftMap(map),
+    loadPaperDraftTombstones()
+  );
   if (typeof localStorage !== 'undefined') {
     try {
       localStorage.setItem(PRACTICE_PAPER_DRAFTS_KEY, JSON.stringify(clean));
@@ -241,12 +318,19 @@ export function clearPracticePaperDraft(
   fullLength?: boolean
 ): Record<string, PracticePaperDraft> {
   const current = { ...loadPracticePaperDrafts() };
-  if (typeof fullLength === 'boolean') {
-    delete current[makeDraftStorageKey(paperId, fullLength)];
-  } else {
-    delete current[makeDraftStorageKey(paperId, true)];
-    delete current[makeDraftStorageKey(paperId, false)];
+  const keys =
+    typeof fullLength === 'boolean'
+      ? [makeDraftStorageKey(paperId, fullLength)]
+      : [makeDraftStorageKey(paperId, true), makeDraftStorageKey(paperId, false)];
+  // Tombstone first (persisted + synced via smartPracticeProgress),
+  // so a stale device cannot re-upload the cleared draft.
+  const deletedAt = Date.now();
+  const tombstones = loadPaperDraftTombstones();
+  for (const key of keys) {
+    delete current[key];
+    tombstones[key] = Math.max(tombstones[key] ?? 0, deletedAt);
   }
+  writePaperDraftTombstones(tombstones);
   return writePracticePaperDraftsMap(current);
 }
 

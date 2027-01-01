@@ -1216,7 +1216,7 @@ export const SpeakingLabPage: React.FC<SpeakingLabPageProps> = ({
                       : activePreset.verdictEn}
                   </p>
                   {selectedPresetId !== 'live_session' && (
-                    <p className="text-slate-600 leading-relaxed pt-1 border-t border-slate-200/80">
+                    <p lang="bn" className="text-slate-600 leading-relaxed pt-1 border-t border-slate-200/80">
                       {activePreset.verdictBn}
                     </p>
                   )}

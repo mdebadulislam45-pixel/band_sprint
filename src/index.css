@@ -1,5 +1,15 @@
 @import "tailwindcss";
 
+/* Perf (2027-01-01): Tailwind v4 automatic content detection scans
+   every non-gitignored file, so server code, tests, docs and scripts
+   (407KB server.ts alone) minted client utilities for class-like
+   strings that never render in the browser. Client utilities come
+   from src/ components only; exclude the rest from detection. */
+@source not "../server.ts";
+@source not "./server";
+@source not "../docs";
+@source not "../scripts";
+
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
@@ -2750,12 +2760,22 @@ main [role="progressbar"] > *::after{
   background-image:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%);
   background-size:200% 100%; animation:bs-shimmer 2.2s var(--bs-ease-in-out) infinite;
 }
-/* Glass panels (flat emerald/ivory tint, no purple glow). */
-main .bs-card,main .bs-panel{
+/* Glass panels (flat emerald/ivory tint, no purple glow).
+   Perf (2027-01-01): blur only where it is visible. Light cards are
+   opaque (#FFFFFF), so backdrop-filter there was pure GPU cost on
+   every card while scrolling; dark cards are translucent (.72) and
+   keep the glass. Coarse pointers (phones) get a cheaper blur. */
+.dark main .bs-card,.dark main .bs-panel{
+  background-color:rgba(11,37,34,.72);
   backdrop-filter:blur(10px) saturate(1.15);
   -webkit-backdrop-filter:blur(10px) saturate(1.15);
 }
-.dark main .bs-card,.dark main .bs-panel{ background-color:rgba(11,37,34,.72); }
+@media (hover:none),(pointer:coarse){
+  .dark main .bs-card,.dark main .bs-panel{
+    backdrop-filter:blur(6px) saturate(1.1);
+    -webkit-backdrop-filter:blur(6px) saturate(1.1);
+  }
+}
 /* Charts: line/area draw-in, bars grow, dots pop (recharts + raw svg). */
 @keyframes bs-chart-draw{ from{ stroke-dashoffset:1200;} to{ stroke-dashoffset:0;} }
 main .recharts-line-curve,main .recharts-area-curve{
@@ -3008,3 +3028,20 @@ main h2,main h3{ overflow-wrap:break-word; text-wrap:balance; }
   main button,main [role="button"]{ padding-inline:.625rem; }
   main .text-3xl,main .text-4xl,main .text-5xl,main .text-6xl{ line-height:1.1; }
 }
+
+/* Barnaby crest spark (2027-01-01): the only live rule from
+   styles/barnabyPhysics.css (5.1KB, rest dead classes), inlined here
+   so entry CSS drops the whole file. Importing the .css from a
+   component also breaks tsx SSR tests (unknown .css extension). */
+@keyframes barnaby-constellation-spark {
+  0%, 100% { opacity: .45; transform: translate3d(0,0,0) scale(.92) rotate(0deg); }
+  50% { opacity: 1; transform: translate3d(0,-3px,0) scale(1.12) rotate(12deg); }
+}
+.barnaby-spark-accent {
+  animation: barnaby-constellation-spark 1.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+@media (prefers-reduced-motion: reduce){
+  .barnaby-spark-accent{ animation:none !important; transform:none !important; }
+}
+.bandsprint-reduce-motion .barnaby-spark-accent{ animation:none !important; }

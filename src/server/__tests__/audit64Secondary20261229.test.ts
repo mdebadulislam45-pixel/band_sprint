@@ -143,12 +143,14 @@ test('dashboard cards: no invisible/washed start, stronger card contrast', () =>
   assert.match(motion, /hidden: reduceMotion[\s\S]*?opacity: 0\.85/);
 
   const css = read('src/index.css');
-  assert.match(css, /\.bs-card \{[^}]*border: 1px solid #A9C2BB;[^}]*box-shadow: 0 2px 8px rgba\(15, 76, 69, 0\.12\)/s);
+  assert.match(css, /\.bs-card \{[^}]*border: 1px solid #A9C2BB;/s);
+  // Reel layer softens the card shadow (was 0 2px 8px .12 pre-reel).
+  assert.match(css, /main \.bs-card,main \.bs-panel\{\s*box-shadow:0 10px 28px -18px rgba\(11,37,34,\.35\)/);
   assert.match(css, /--bs-hairline: #A9C2BB;/);
   assert.match(css, /\.bs-stat-tile \{[^}]*background-color: #FFFFFF;/s);
 
   const dash = read('src/components/HomeDashboard.tsx');
-  assert.match(dash, /border-\[#A9C2BB\] dark:border-\[#1F8A70\]\/60 shadow-sm/);
+  assert.match(dash, /border-\[#A9C2BB\] dark:border-\[#1F8A70\]\/60/); // strong hairline kept (shadow now from .bs-card layer)
 });
 
 test('toast: route-scoped dismiss on navigate, reauth survives, solid contrast', () => {

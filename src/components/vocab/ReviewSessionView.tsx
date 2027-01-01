@@ -209,10 +209,10 @@ export const ReviewSessionView: React.FC<ReviewSessionViewProps> = ({
           ) : (
             <div className="space-y-4 animate-fade-in">
               <div className="p-4 rounded-2xl bg-amber-50/90 border border-amber-300 text-slate-900 space-y-1">
-                <div className="text-[11px] font-mono font-bold uppercase text-amber-800">
+                <div lang="bn" className="text-[11px] font-mono font-bold uppercase text-amber-800">
                   বাংলা অর্থ
                 </div>
-                <div className="text-base font-extrabold">{currentCard.banglaMeaning}</div>
+                <div lang="bn" className="text-base font-extrabold">{currentCard.banglaMeaning}</div>
                 <p className="text-xs text-slate-600 leading-relaxed pt-1">
                   {currentCard.definition}
                 </p>

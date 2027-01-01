@@ -1083,7 +1083,7 @@ export const PreAuthOnboardingFunnel: React.FC<PreAuthOnboardingFunnelProps> = (
                         </div>
                         <p className="text-[#566664] leading-relaxed">{microCheck.explanationEn}</p>
                         <p className="text-[#0F4C45] font-medium leading-relaxed">
-                          বাংলা ব্যাখ্যা: {microCheck.explanationBn}
+                          <span lang="bn">বাংলা ব্যাখ্যা</span>: <span lang="bn">{microCheck.explanationBn}</span>
                         </p>
                       </div>
                     )}
@@ -1163,7 +1163,7 @@ export const PreAuthOnboardingFunnel: React.FC<PreAuthOnboardingFunnelProps> = (
                   <div className="p-3.5 rounded-xl bg-[#FDF6E7] border border-[#F4A62A]/40 flex items-start gap-2.5 text-xs text-[#6B4200]">
                     <ShieldCheck className="w-4 h-4 text-[#C27D0E] shrink-0 mt-0.5" />
                     <p className="leading-relaxed">
-                      <strong>Everything is free right now (৳0):</strong> full mocks, 10-min 4-skill diagnostic, AI Speaking + Writing evaluations, and বাংলা trap explanations — all features unlocked, with no upfront batch fee.
+                      <strong>Everything is free right now (<span lang="bn">৳</span>0):</strong> full mocks, 10-min 4-skill diagnostic, AI Speaking + Writing evaluations, and <span lang="bn">বাংলা</span> trap explanations — all features unlocked, with no upfront batch fee.
                     </p>
                   </div>
 

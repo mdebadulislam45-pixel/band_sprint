@@ -41,13 +41,13 @@ test('malformed stored diagnostic reads as none, never crashes Learn', () => {
 
 test('Barnaby bubble is narrower on phones and its buttons are tappable', () => {
   const bubble = read('src/components/barnaby/BarnabyMicroBubble.tsx');
-  assert.match(bubble, /max-w-\[min\(208px,calc\(100vw-24px\)\)\]/);
-  assert.match(bubble, /preferredMaxWidth: viewport\.width < 640 \? 208 : 248/);
+  assert.match(bubble, /max-w-\[min\(184px,calc\(100vw-24px\)\)\]/); // narrower phone bubble
+  assert.match(bubble, /preferredMaxWidth: viewport\.width < 640 \? 184 : 248/);
   assert.ok(!bubble.includes('className={`p-1 rounded-full'));
   assert.ok(!bubble.includes('className="p-1 rounded-full'));
   const dock = read('src/components/barnaby/BarnabyDockedBadge.tsx');
-  assert.match(dock, /h-16 w-16/); // 64px living-character dock target (72px desktop)
-  assert.match(dock, /flex h-7 w-7/); // 28px hide, was 20px
+  assert.match(dock, /h-\[52px\] w-\[52px\][^`]*md:h-16 md:w-16/); // 52px phone dock (>44 target), 64px desktop
+  assert.match(dock, /flex h-11 w-11 min-h-\[44px\] min-w-\[44px\]/); // real 44px hide target
   assert.ok(!dock.includes('flex h-5 w-5'));
   assert.match(dock, /calc\(20px \+ env\(safe-area-inset-right/); // hide-x not clipped at edge
 });

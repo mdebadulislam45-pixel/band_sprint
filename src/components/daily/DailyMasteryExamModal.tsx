@@ -18,6 +18,7 @@ import {
 import { audioManager } from '../../services/AudioManager';
 import { shuffleOptionsWithKeys } from '../../utils/optionShuffle';
 import { triggerBarnabyCelebration } from '../../utils/barnabyStateEngine';
+import { useModalDialog } from '../common/useModalDialog';
 import { recordDailyChallengeComplete } from '../../services/streakService';
 import {
   getTodayDateKey,
@@ -130,6 +131,11 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
     const pools = getRotatedDailySprintPools(progress.quotaTier, getDhakaDateKey(), cycleOffset, { userId });
     return buildSmartMasteryExamQuestions(pools, progress);
   });
+
+  // Escape, focus trap, initial + return focus, scroll lock. Escape
+  // matches the header close button, which is always available here;
+  // this is a daily practice check, not the strict CD exam room.
+  const dialogRef = useModalDialog({ isOpen, onClose });
 
   useEffect(() => {
     if (!isOpen) return;
@@ -296,6 +302,8 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       data-testid="daily-mastery-exam-modal"
       role="dialog"
       aria-modal="true"
@@ -314,7 +322,7 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
                 <h2 className="font-display text-base sm:text-lg font-bold tracking-tight truncate">
                   Post-Sprint Daily Mastery Exam
                 </h2>
-                <span className="hidden sm:inline-block px-2 py-0.5 rounded-md bg-[#F4A62A]/20 text-[#FDE68A] text-[11px] font-semibold">
+                <span lang="bn" className="hidden sm:inline-block px-2 py-0.5 rounded-md bg-[#F4A62A]/20 text-[#FDE68A] text-[11px] font-semibold">
                   বাংলা অর্থসহ
                 </span>
               </div>
@@ -477,7 +485,7 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
                 <div className="space-y-1">
                   <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#FDE68A]">
                     <Sparkles className="w-4 h-4" />
-                    <span>Daily Mastery Exam Completed · সাবাশ!</span>
+                    <span>Daily Mastery Exam Completed · <span lang="bn">সাবাশ</span>!</span>
                   </div>
                   <h3 className="font-display text-xl sm:text-2xl font-bold">
                     Score: {summary.totalCorrect} / {summary.totalQuestions} ({summary.scorePct}%)
@@ -590,7 +598,7 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
                               {q.targetTerm}
                             </span>
                             <span className="px-2 py-0.5 rounded-md bg-[#0F4C45]/10 dark:bg-[#1F8A70]/25 text-[#0E1F1E] dark:text-[#EEF3F1] text-xs font-semibold">
-                              বাংলা অর্থ: {q.banglaMeaning}
+                              <span lang="bn">বাংলা অর্থ</span>: <span lang="bn">{q.banglaMeaning}</span>
                             </span>
                           </div>
                           <span className="text-[11px] font-medium text-[#566664] dark:text-slate-400 shrink-0">
@@ -617,7 +625,7 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
                           </div>
                           <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                             <div className="text-[#0F4C45] dark:text-[#6EE7B7] font-medium">
-                              <strong>বাংলা ব্যাখ্যা:</strong> {q.explanationBangla}
+                              <strong lang="bn">বাংলা ব্যাখ্যা:</strong> <span lang="bn">{q.explanationBangla}</span>
                             </div>
                             <button
                               type="button"
@@ -628,7 +636,7 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
                               className="px-2.5 py-1 rounded-lg bg-[#0F4C45]/10 hover:bg-[#0F4C45]/20 dark:bg-[#1F8A70]/25 text-[#0F4C45] dark:text-[#6EE7B7] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
                             >
                               <Volume2 className="w-3 h-3" />
-                              <span>বাংলা অডিও</span>
+                              <span lang="bn">বাংলা অডিও</span>
                             </button>
                           </div>
                         </div>

@@ -1476,7 +1476,7 @@ export const SpeakingPracticeMode: React.FC<SpeakingPracticeModeProps> = ({
                         className="min-h-[36px] px-2.5 rounded-lg border border-[#D3DDDA] dark:border-[#1F8A70]/30 text-xs font-semibold disabled:opacity-40 cursor-pointer"
                         title="Speech recognition language: English (en-GB) or Bangla/Banglish (bn-BD) practice"
                       >
-                        STT: {sttLanguage === 'bn-BD' ? 'বাংলা/Banglish' : 'EN-GB'}
+                        STT: {sttLanguage === 'bn-BD' ? <><span lang="bn">বাংলা</span>{"/Banglish"}</> : 'EN-GB'}
                       </button>
                       {!isRecording && !currentAttempt && (
                         <button

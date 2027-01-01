@@ -70,8 +70,8 @@ describe('Phase G — voice/accent counts derived, never hardcoded', () => {
 
   it('accent panel and audition modal derive the accent count', () => {
     const panel = read('src/components/profile/AccentAndVoiceStudioPanel.tsx');
-    assert.match(panel, /\{IELTS_ACCENTS\.length\} accent targets/);
-    assert.match(panel, /\{STUDIO_VOICE_COUNTS\.personas\} personas/);
+    assert.match(panel, /Select IELTS Accent Target \(\{IELTS_ACCENTS\.length\} accents/);
+    assert.match(panel, /New roster — \{STUDIO_VOICE_COUNTS\.personas\} voices/);
     assert.match(panel, /\{STUDIO_VOICE_COUNTS\.distinctEdgeConfigs\} distinct Edge voice\+prosody configs/);
     assert.doesNotMatch(panel, /\(\d+ accents\)/);
 

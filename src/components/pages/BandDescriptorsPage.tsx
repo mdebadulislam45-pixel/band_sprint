@@ -223,18 +223,18 @@ export const BandDescriptorsPage: React.FC<BandDescriptorsPageProps> = ({ onBack
             className="rounded-2xl bg-[#FEF6E8]/75 border border-[#F4A62A]/50 p-4 sm:p-5 space-y-2 text-xs text-[#0E1F1E] leading-relaxed"
           >
             <div className="font-mono font-bold uppercase tracking-wider text-[11px] text-[#0F4C45]">
-              বাংলা ব্যাখ্যা · {activeCriterion.criterionName}
+              <span lang="bn">বাংলা ব্যাখ্যা</span> · {activeCriterion.criterionName}
             </div>
             <p>
-              <strong className="text-[#0F4C45]">মূল্যায়নে কী দেখা হয়: </strong>
+              <strong lang="bn" className="text-[#0F4C45]">মূল্যায়নে কী দেখা হয়: </strong>
               {BANGLA_CRITERION_EXPLANATIONS[activeCriterion.criterionCode].whatItAsks}
             </p>
             <p>
-              <strong className="text-[#9B6314]">বাংলাদেশী শিক্ষার্থীদের সাধারণ ভুল: </strong>
+              <strong lang="bn" className="text-[#9B6314]">বাংলাদেশী শিক্ষার্থীদের সাধারণ ভুল: </strong>
               {BANGLA_CRITERION_EXPLANATIONS[activeCriterion.criterionCode].bdMistake}
             </p>
             <p>
-              <strong className="text-[#0F4C45]">উদাহরণ: </strong>
+              <strong lang="bn" className="text-[#0F4C45]">উদাহরণ: </strong>
               {BANGLA_CRITERION_EXPLANATIONS[activeCriterion.criterionCode].example}
             </p>
           </div>

@@ -123,10 +123,12 @@ describe('Wave 4B — labels tell one story', () => {
     assert.match(routes, /Community-unverified AI-generated drill \(not admin-reviewed\)/);
     const gated = routes.match(/resolvePublishedVerification\(/g) ?? [];
     assert.ok(gated.length >= 2, `expected both drill responses gated, got ${gated.length}`);
+    // Label lives in the shared drillQualityLabel helper the page renders.
     assert.match(
-      read('src/components/pages/QuestionBankPage.tsx'),
+      read('src/services/verifiedQuestionBankService.ts'),
       /Community-unverified AI-checked/
     );
+    assert.match(read('src/components/pages/QuestionBankPage.tsx'), /drillQualityLabel\(drill\)/);
   });
 
   it('install modal: real prompt when available, honest manual steps otherwise', () => {

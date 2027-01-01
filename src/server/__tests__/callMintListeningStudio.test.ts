@@ -180,7 +180,8 @@ test('speed: 1.0x is the default everywhere and labelled honestly', () => {
   assert.equal(formatSpeedLabel(0.75), '0.75×');
   assert.equal(formatSpeedLabel(1.25), '1.25×');
   const player = read('../../utils/multiSpeakerAudio.ts');
-  assert.doesNotMatch(player, /0\.95/);
+  // 0.95 survives only as a device-voice pitch offset, never a rate.
+  assert.doesNotMatch(player, /(currentRate|baseRate|playbackRate)[^\n]*0\.95/);
   // Default pace is the saved preference, whose own default is 1.0
   // (DEFAULT_LISTENING_SPEED above); no hardcoded 0.95 anywhere.
   assert.match(player, /private currentRate = getPreferredSpeakingRate\(\);/);

@@ -10,8 +10,11 @@ const installBtn = readFileSync(new URL('../../components/common/PWAInstallButto
 test('reauth modal mounted in signed-in shell too (screenshot root cause)', () => {
   // Was only in pre-login branch: signed-in toast, modal state true, unmounted.
   assert.equal((app.match(/<SessionReauthModal/g) || []).length, 2);
-  assert.match(app, /import \{ SessionReauthModal \}/); // static, no lazy chunk null
-  assert.doesNotMatch(app, /lazyWithRetry\(\(\) => import\('\.\/components\/auth\/SessionReauthModal'\)/);
+  // Lazy since the entry-payload pass, but never a null chunk: both
+  // mounts sit behind a labelled ModalLoadingFallback and the loader
+  // is the bounded-retry lazyWithRetry (stale-shell recovery).
+  assert.match(app, /const SessionReauthModal = lazyWithRetry\(\(\) => import\('\.\/components\/auth\/SessionReauthModal'\)/);
+  assert.ok((app.match(/ModalLoadingFallback label="Loading sign-in…"/g) || []).length >= 2);
 });
 
 test('toast clickable CTA opens reauth; signed-in voice attempt stays silent', () => {

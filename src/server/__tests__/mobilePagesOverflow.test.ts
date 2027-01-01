@@ -106,7 +106,7 @@ test('vocab sprint header stats are clean 2-col cards, tabs snap-scroll', () => 
   const header = read('src/components/vocab/VocabSprintHeader.tsx');
   // Short value + plain subtext per cell; the long honesty copy must not
   // sit in a squeezed monospace column again.
-  assert.match(header, /grid grid-cols-2 gap-2 border-t border-indigo-800\/60 pt-4 text-left sm:grid-cols-4/);
+  assert.match(header, /grid grid-cols-2 gap-2 border-t border-indigo-800\/60 pt-3 sm:pt-4 text-left sm:grid-cols-4/);
   assert.match(header, /text-\[11px\] leading-snug text-indigo-200">no due dates, review any time</);
   assert.match(header, /vocabulary only, separate from your main study streak/);
   assert.ok(!header.includes('cards · no due dates'), 'long mono stat line must stay split');

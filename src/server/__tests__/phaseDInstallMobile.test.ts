@@ -175,9 +175,12 @@ describe('Phase D — visible Install button on signed-out landing', () => {
 
   it('modal: Escape, backdrop, focus restore, scrollable, iOS steps', () => {
     const modal = read('src/components/common/PWAInstallModal.tsx');
-    assert.match(modal, /e\.key === 'Escape'/);
+    // Escape/focus-trap/return-focus now live in the shared hook.
+    assert.match(modal, /useModalDialog\(\{ isOpen, onClose \}\)/);
+    const hook = read('src/components/common/useModalDialog.ts');
+    assert.match(hook, /e\.key === 'Escape'/);
+    assert.match(hook, /previouslyFocused\.focus/);
     assert.match(modal, /e\.target === e\.currentTarget/);
-    assert.match(modal, /previouslyFocusedRef\.current\?\.focus\(\)/);
     assert.match(modal, /createPortal\(/);
     assert.match(modal, /max-h-\[calc\(100dvh-2rem\)\] overflow-y-auto/);
     assert.match(modal, /Add to Home Screen/);
@@ -210,8 +213,8 @@ describe('Phase D — mobile / navigation code fixes', () => {
 
   it('landing header switches to the menu below lg (no tablet overflow)', () => {
     const header = read('src/components/landing/LandingHeader.tsx');
-    assert.match(header, /hidden lg:flex items-center gap-7/);
-    assert.match(header, /flex lg:hidden items-center gap-2/);
+    assert.match(header, /hidden lg:flex items-center gap-8/);
+    assert.match(header, /flex lg:hidden items-center gap-1\.5 sm:gap-2/);
     assert.doesNotMatch(header, /hidden md:flex/);
   });
 

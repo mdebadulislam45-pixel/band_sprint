@@ -513,7 +513,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               }`}
             >
               <LogIn className="w-3.5 h-3.5" />
-              <span>Sign In (লগইন)</span>
+              <span>Sign In (<span lang="bn">লগইন</span>)</span>
             </button>
             <button
               onClick={() => setActiveTab('register')}
@@ -524,7 +524,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               }`}
             >
               <UserPlus className="w-3.5 h-3.5" />
-              <span>Create Account (রেজিস্ট্রেশন)</span>
+              <span>Create Account (<span lang="bn">রেজিস্ট্রেশন</span>)</span>
             </button>
           </div>
         </div>
@@ -776,7 +776,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         {activeTab === 'login' && (
           <form onSubmit={handleLoginSubmit} className="p-6 space-y-5 animate-fade-in">
             <div className="space-y-1">
-              <h4 className="font-black text-slate-900 dark:text-white text-lg">Candidate Sign In (লগইন)</h4>
+              <h4 className="font-black text-slate-900 dark:text-white text-lg">Candidate Sign In (<span lang="bn">লগইন</span>)</h4>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Enter your registered candidate email or name to resume your BandSprint training.
               </p>
@@ -785,7 +785,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <div className="space-y-4">
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  Candidate Email or Name (ইমেইল বা নাম) *
+                  Candidate Email or Name (<span lang="bn">ইমেইল বা নাম</span>) *
                 </label>
                 <div className="relative">
                   <Mail className="absolute left-3.5 top-3.5 w-4 h-4 text-slate-400" />
@@ -803,7 +803,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                    Password / PIN (পাসওয়ার্ড)
+                    Password / PIN (<span lang="bn">পাসওয়ার্ড</span>)
                   </label>
                   <button
                     type="button"
@@ -840,7 +840,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 className="px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md transition flex items-center gap-2 cursor-pointer"
               >
                 <LogIn className="w-4 h-4" />
-                <span>Sign In (লগইন)</span>
+                <span>Sign In (<span lang="bn">লগইন</span>)</span>
               </button>
             </div>
 
@@ -893,7 +893,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         {activeTab === 'register' && (
           <form onSubmit={handleRegisterSubmit} className="p-6 space-y-4 max-h-[75vh] overflow-y-auto animate-fade-in">
             <div className="space-y-1">
-              <h4 className="font-black text-slate-900 dark:text-white text-lg">Create Candidate Profile (রেজিস্ট্রেশন)</h4>
+              <h4 className="font-black text-slate-900 dark:text-white text-lg">Create Candidate Profile (<span lang="bn">রেজিস্ট্রেশন</span>)</h4>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Setup your target band and country to unlock personalized Practice AI diagnostic milestones.
               </p>
@@ -902,7 +902,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div className="space-y-1">
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  Full Name (সম্পূর্ণ নাম) *
+                  Full Name (<span lang="bn">সম্পূর্ণ নাম</span>) *
                 </label>
                 <div className="relative">
                   <User className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
@@ -919,7 +919,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
               <div className="space-y-1">
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  Email Address (ইমেইল) *
+                  Email Address (<span lang="bn">ইমেইল</span>) *
                 </label>
                 <div className="relative">
                   <Mail className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
@@ -936,7 +936,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
               <div className="space-y-1">
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  Target Band Score (লক্ষ্য ব্যান্ড)
+                  Target Band Score (<span lang="bn">লক্ষ্য ব্যান্ড</span>)
                 </label>
                 <select
                   value={regBand}
@@ -955,7 +955,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
               <div className="space-y-1">
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  Test Format (পরীক্ষার ধরন)
+                  Test Format (<span lang="bn">পরীক্ষার ধরন</span>)
                 </label>
                 <select
                   value={regFormat}
@@ -969,7 +969,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
               <div className="space-y-1">
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  Target Destination (উদ্দেশ্য দেশ)
+                  Target Destination (<span lang="bn">উদ্দেশ্য দেশ</span>)
                 </label>
                 <input
                   type="text"
@@ -982,7 +982,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
               <div className="space-y-1">
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  Anticipated Test Date (পরীক্ষার তারিখ)
+                  Anticipated Test Date (<span lang="bn">পরীক্ষার তারিখ</span>)
                 </label>
                 <input
                   type="date"
@@ -996,7 +996,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <div className="space-y-1.5 pt-1">
               <div className="flex items-center justify-between">
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  Security Password / PIN (পাসওয়ার্ড)
+                  Security Password / PIN (<span lang="bn">পাসওয়ার্ড</span>)
                 </label>
                 {regPass && (
                   <span className={`text-[11px] font-bold ${passwordStrength.color}`}>
@@ -1039,7 +1039,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                Confirm Password (পাসওয়ার্ড আবার লিখুন) *
+                Confirm Password (<span lang="bn">পাসওয়ার্ড আবার লিখুন</span>) *
               </label>
               <div className="relative">
                 <Lock className="absolute left-3.5 top-3 w-4 h-4 text-slate-400" />
@@ -1078,7 +1078,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 className="px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition flex items-center gap-2 cursor-pointer"
               >
                 <UserPlus className="w-4 h-4" />
-                <span>Create Profile (প্রোফাইল তৈরি করুন)</span>
+                <span>Create Profile (<span lang="bn">প্রোফাইল তৈরি করুন</span>)</span>
               </button>
             </div>
           </form>

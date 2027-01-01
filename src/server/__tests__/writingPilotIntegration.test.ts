@@ -222,7 +222,7 @@ describe('Phase 5.5H.10D — Controlled Writing Pilot Integration & Candidate Jo
   });
 
   it('7. preserves static MOCK_EXAM_SETS registry without dynamic pollution', () => {
-    assert.equal(MOCK_EXAM_SETS.length, 5, 'Static MOCK_EXAM_SETS must remain exactly 5');
+    assert.equal(MOCK_EXAM_SETS.length, 6, 'Static MOCK_EXAM_SETS must remain exactly 6 (Mock 6 added 2026-12-30)');
     assert.ok(MOCK_EXAM_SETS.every(s => !s.id.startsWith('draft_')), 'Static mock sets must not contain draft IDs');
   });
 });

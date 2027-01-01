@@ -411,7 +411,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                     <p className="text-[#566664] leading-relaxed">
                       In Section 1, speakers often mention an initial time or fee before revising it immediately afterward.
                     </p>
-                    <p className="text-[#0F4C45] leading-relaxed font-medium">
+                    <p lang="bn" className="text-[#0F4C45] leading-relaxed font-medium">
                       বাংলা ব্যাখ্যা: ফ্লায়ারে ৯:৩০ লেখা থাকলেও কিউরেটর সময় পরিবর্তন করে ১০:১৫ করেছেন। তাই সঠিক উত্তর ১০:১৫।
                     </p>
                   </div>
@@ -511,7 +511,7 @@ export const LandingInteractiveSandbox: React.FC<LandingInteractiveSandboxProps>
                       <strong className="text-[#0E1F1E]">night-time heat retention remained unchanged</strong>.
                     </p>
                     <p className="text-[#0F4C45] leading-relaxed font-medium">
-                      বাংলা ব্যাখ্যা: প্যাসেজে স্পষ্ট বলা হয়েছে রাতের তাপমাত্রা অপরিবর্তিত ছিল (“remained unchanged”), তাই “both midday and night-time” দাবিটি FALSE।
+                      <span lang="bn">বাংলা ব্যাখ্যা: প্যাসেজে স্পষ্ট বলা হয়েছে রাতের তাপমাত্রা অপরিবর্তিত ছিল</span> (“remained unchanged”), <span lang="bn">তাই</span> “both midday and night-time” <span lang="bn">দাবিটি</span> FALSE।
                     </p>
                   </div>
                   ) : (

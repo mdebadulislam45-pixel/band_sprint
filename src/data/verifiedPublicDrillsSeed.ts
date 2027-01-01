@@ -1,9 +1,15 @@
 import type { VerifiedQuestionSet } from '../services/verifiedQuestionBankService';
 
 /**
- * Curated Public Library of 100% Original IELTS-Style Blind-Verified Drills
- * Modelled on modern computer-delivered IELTS Academic & General Training formats
- * across Reading, Listening, Writing (with live Task 1 charts), and Speaking.
+ * Bundled seed library of original IELTS-style practice drills,
+ * modelled on computer-delivered IELTS Academic & General Training
+ * formats across Reading, Listening, Writing and Speaking.
+ *
+ * Honesty (reaudit 2027-01-01 P1-4): these seed drills have NOT been
+ * independently assessed. They carry no quality score
+ * (qualityScore 0 = unassessed) and no blind-verified claim; the UI
+ * must label them "Unassessed — no quality score". Only an admin
+ * review with evidence may upgrade a drill to blind-verified.
  */
 export const VERIFIED_PUBLIC_DRILLS_SEED: VerifiedQuestionSet[] = [
   // =========================================================================
@@ -11,7 +17,7 @@ export const VERIFIED_PUBLIC_DRILLS_SEED: VerifiedQuestionSet[] = [
   // =========================================================================
   {
     id: 'pub_read_vertical_farming',
-    createdBy: 'BandSprint Editorial Board',
+    createdBy: 'BandSprint seed library (unassessed)',
     module: 'reading',
     examTrack: 'Academic',
     questionType: 'True / False / Not Given',
@@ -96,16 +102,16 @@ export const VERIFIED_PUBLIC_DRILLS_SEED: VerifiedQuestionSet[] = [
           'শহরের জমির উচ্চমূল্য ("urban land prices") এখনো বিস্তারে বাধা দিচ্ছে—সঠিক উত্তর B।'
       }
     ],
-    qualityScore: 96,
-    verificationStatus: 'blind-verified',
-    verificationNotes: 'Checked 5/5 items against verbatim text; verified TRUE vs FALSE vs NOT GIVEN distractor boundaries.',
+    qualityScore: 0,
+    verificationStatus: 'community-unverified',
+    verificationNotes: 'Seed practice drill — not independently assessed and no quality score. Treat answer keys with care and report anything that looks wrong.',
     reportCount: 0,
     createdAt: '2026-12-01T09:00:00.000Z',
     updatedAt: '2026-12-01T09:00:00.000Z'
   },
   {
     id: 'pub_read_sleep_architecture',
-    createdBy: 'BandSprint Editorial Board',
+    createdBy: 'BandSprint seed library (unassessed)',
     module: 'reading',
     examTrack: 'Academic',
     questionType: 'Summary / Note Completion',
@@ -156,16 +162,16 @@ export const VERIFIED_PUBLIC_DRILLS_SEED: VerifiedQuestionSet[] = [
         explanationBn: 'কঠিন অভিজ্ঞতার অতিরিক্ত আবেগীয় চাপ কমাতে REM সাহায্য করে — উত্তর emotional।'
       }
     ],
-    qualityScore: 95,
-    verificationStatus: 'blind-verified',
-    verificationNotes: 'All 4 single-word gap answers match exact passage tokens and grammatical slots.',
+    qualityScore: 0,
+    verificationStatus: 'community-unverified',
+    verificationNotes: 'Seed practice drill — not independently assessed and no quality score. Treat answer keys with care and report anything that looks wrong.',
     reportCount: 0,
     createdAt: '2026-12-01T08:50:00.000Z',
     updatedAt: '2026-12-01T08:50:00.000Z'
   },
   {
     id: 'pub_read_coral_acoustics',
-    createdBy: 'BandSprint Editorial Board',
+    createdBy: 'BandSprint seed library (unassessed)',
     module: 'reading',
     examTrack: 'Academic',
     questionType: 'Matching Headings & Information',
@@ -219,16 +225,16 @@ export const VERIFIED_PUBLIC_DRILLS_SEED: VerifiedQuestionSet[] = [
         explanationBn: 'ছোট মাছ ক্ষতিকর সামুদ্রিক আগাছা খেয়ে ফেলায় নতুন প্রবাল জন্মানোর সুযোগ তৈরি হয়েছিল।'
       }
     ],
-    qualityScore: 95,
-    verificationStatus: 'blind-verified',
-    verificationNotes: 'Verified paragraph mapping, YNNG polarity, and causal MCQ distractor isolation.',
+    qualityScore: 0,
+    verificationStatus: 'community-unverified',
+    verificationNotes: 'Seed practice drill — not independently assessed and no quality score. Treat answer keys with care and report anything that looks wrong.',
     reportCount: 0,
     createdAt: '2026-12-01T08:40:00.000Z',
     updatedAt: '2026-12-01T08:40:00.000Z'
   },
   {
     id: 'pub_read_gt_coworking',
-    createdBy: 'BandSprint Editorial Board',
+    createdBy: 'BandSprint seed library (unassessed)',
     module: 'reading',
     examTrack: 'General Training',
     questionType: 'True / False / Not Given',
@@ -282,9 +288,9 @@ export const VERIFIED_PUBLIC_DRILLS_SEED: VerifiedQuestionSet[] = [
         explanationBn: 'সপ্তাহের সাত দিনই ০৭:০০–২২:০০ খোলা থাকার কথা লেখা আছে; রবিবারে আগে বন্ধ হওয়ার কোনো উল্লেখ নেই, অথবা ভিন্ন সময়সূচি উল্লেখ না থাকায় NOT GIVEN (অথবা সময়সূচি অনুযায়ী এটি FALSE নয় কারণ আলাদা Sunday rule দেওয়া নেই)।'
       }
     ],
-    qualityScore: 94,
-    verificationStatus: 'blind-verified',
-    verificationNotes: 'Verified GT workplace/service rules and numeric conversion distractors.',
+    qualityScore: 0,
+    verificationStatus: 'community-unverified',
+    verificationNotes: 'Seed practice drill — not independently assessed and no quality score. Treat answer keys with care and report anything that looks wrong.',
     reportCount: 0,
     createdAt: '2026-12-01T08:30:00.000Z',
     updatedAt: '2026-12-01T08:30:00.000Z'
@@ -295,7 +301,7 @@ export const VERIFIED_PUBLIC_DRILLS_SEED: VerifiedQuestionSet[] = [
   // =========================================================================
   {
     id: 'pub_list_part1_sports_club',
-    createdBy: 'BandSprint Editorial Board',
+    createdBy: 'BandSprint seed library (unassessed)',
     module: 'listening',
     examTrack: 'General Training',
     questionType: 'Part 1 Form & Note Completion (Distractors)',
@@ -346,16 +352,16 @@ export const VERIFIED_PUBLIC_DRILLS_SEED: VerifiedQuestionSet[] = [
         explanationBn: 'রেলওয়ে ব্রিজ পেরিয়ে বেকারির উল্টো দিকে Pavilion Gate-এ দেখা করতে বলা হয়েছে।'
       }
     ],
-    qualityScore: 97,
-    verificationStatus: 'blind-verified',
-    verificationNotes: '4 authentic Part 1 self-correction & distractor items verified against spoken dialogue.',
+    qualityScore: 0,
+    verificationStatus: 'community-unverified',
+    verificationNotes: 'Seed practice drill — not independently assessed and no quality score. Treat answer keys with care and report anything that looks wrong.',
     reportCount: 0,
     createdAt: '2026-12-01T08:20:00.000Z',
     updatedAt: '2026-12-01T08:20:00.000Z'
   },
   {
     id: 'pub_list_part3_microplastics',
-    createdBy: 'BandSprint Editorial Board',
+    createdBy: 'BandSprint seed library (unassessed)',
     module: 'listening',
     examTrack: 'Academic',
     questionType: 'Part 3 Academic Tutorial Discussion (MCQ)',
@@ -415,16 +421,16 @@ export const VERIFIED_PUBLIC_DRILLS_SEED: VerifiedQuestionSet[] = [
         explanationBn: 'তিনি ৫০ ঘরের ট্রায়াল পিছিয়ে দিয়ে আগে উল ও সুতি (natural fibres) কাপড়ের তন্তু পরীক্ষা করতে বলেছেন—উত্তর B।'
       }
     ],
-    qualityScore: 96,
-    verificationStatus: 'blind-verified',
-    verificationNotes: 'Part 3 agreement/disagreement pivots and speaker-correction traps verified.',
+    qualityScore: 0,
+    verificationStatus: 'community-unverified',
+    verificationNotes: 'Seed practice drill — not independently assessed and no quality score. Treat answer keys with care and report anything that looks wrong.',
     reportCount: 0,
     createdAt: '2026-12-01T08:10:00.000Z',
     updatedAt: '2026-12-01T08:10:00.000Z'
   },
   {
     id: 'pub_list_part4_roman_concrete',
-    createdBy: 'BandSprint Editorial Board',
+    createdBy: 'BandSprint seed library (unassessed)',
     module: 'listening',
     examTrack: 'Academic',
     questionType: 'Part 4 University Lecture Note Completion',
@@ -475,9 +481,9 @@ export const VERIFIED_PUBLIC_DRILLS_SEED: VerifiedQuestionSet[] = [
         explanationBn: 'উপকূলীয় বাঁধ বা breakwaters তৈরিতে এটি পরীক্ষামূলকভাবে ব্যবহৃত হচ্ছে।'
       }
     ],
-    qualityScore: 96,
-    verificationStatus: 'blind-verified',
-    verificationNotes: 'Part 4 monologue note-completion verified for singular/plural agreement.',
+    qualityScore: 0,
+    verificationStatus: 'community-unverified',
+    verificationNotes: 'Seed practice drill — not independently assessed and no quality score. Treat answer keys with care and report anything that looks wrong.',
     reportCount: 0,
     createdAt: '2026-12-01T08:00:00.000Z',
     updatedAt: '2026-12-01T08:00:00.000Z'
@@ -488,7 +494,7 @@ export const VERIFIED_PUBLIC_DRILLS_SEED: VerifiedQuestionSet[] = [
   // =========================================================================
   {
     id: 'pub_write_t1_renewables',
-    createdBy: 'BandSprint Editorial Board',
+    createdBy: 'BandSprint seed library (unassessed)',
     module: 'writing',
     examTrack: 'Academic',
     questionType: 'Task 1 Academic Bar / Line Chart Data Report',
@@ -528,16 +534,16 @@ export const VERIFIED_PUBLIC_DRILLS_SEED: VerifiedQuestionSet[] = [
         explanationBn: '২০২৪ সালে Solar (27%) ও Wind (49%) উভয়েই Hydro (25%)-কে ছাড়িয়ে গেছে—তাই B সঠিক।'
       }
     ],
-    qualityScore: 97,
-    verificationStatus: 'blind-verified',
-    verificationNotes: 'Chart values verified against overview and numeric comparison statements.',
+    qualityScore: 0,
+    verificationStatus: 'community-unverified',
+    verificationNotes: 'Seed practice drill — not independently assessed and no quality score. Treat answer keys with care and report anything that looks wrong.',
     reportCount: 0,
     createdAt: '2026-12-01T07:50:00.000Z',
     updatedAt: '2026-12-01T07:50:00.000Z'
   },
   {
     id: 'pub_write_t1_commute_modes',
-    createdBy: 'BandSprint Editorial Board',
+    createdBy: 'BandSprint seed library (unassessed)',
     module: 'writing',
     examTrack: 'Academic',
     questionType: 'Task 1 Academic Bar / Line Chart Data Report',
@@ -560,16 +566,16 @@ export const VERIFIED_PUBLIC_DRILLS_SEED: VerifiedQuestionSet[] = [
       'The bar chart compares the proportions of commuters in Metro City relying on four transport modes in 2012 and 2024.\n\nOverall, car and bus dependency declined noticeably over the twelve-year span, whereas rail and bicycle commuting expanded significantly. By 2024, metro rail had replaced private cars as the single most popular mode of daily travel.\n\nIn 2012, private cars accounted for nearly half of all journeys at 48%, well ahead of buses (24%) and metro rail (22%), while cycling represented just 6%. Twelve years later, car usage had dropped sharply by 19 percentage points to 29%, and bus patronage fell modestly by 5 points to 19%.\n\nConversely, metro rail usage surged from 22% to 38%, making it the primary choice for urban commuters in 2024. Although bicycles remained the least common option overall, their share more than doubled from 6% to 14%, reflecting a clear shift toward low-emission urban mobility.',
     keyVocab: ['dependency declined', 'percentage points', 'bus patronage', 'more than doubled'],
     questions: [],
-    qualityScore: 96,
-    verificationStatus: 'blind-verified',
-    verificationNotes: 'Bar chart sums equal 100% in both 2012 (48+22+24+6) and 2024 (29+38+19+14).',
+    qualityScore: 0,
+    verificationStatus: 'community-unverified',
+    verificationNotes: 'Seed practice drill — not independently assessed and no quality score. Treat answer keys with care and report anything that looks wrong.',
     reportCount: 0,
     createdAt: '2026-12-01T07:40:00.000Z',
     updatedAt: '2026-12-01T07:40:00.000Z'
   },
   {
     id: 'pub_write_t2_ai_work',
-    createdBy: 'BandSprint Editorial Board',
+    createdBy: 'BandSprint seed library (unassessed)',
     module: 'writing',
     examTrack: 'Academic',
     questionType: 'Task 2 Discuss Both Views & Give Opinion',
@@ -582,9 +588,9 @@ export const VERIFIED_PUBLIC_DRILLS_SEED: VerifiedQuestionSet[] = [
       'Proposals to compress the standard working week from five days to four have gained considerable traction among policymakers and employers. While critics contend that shorter hours could erode competitiveness—particularly for smaller enterprises—proponents maintain that focused schedules elevate morale and preserve output. In my view, a four-day model succeeds in knowledge and administrative sectors, provided it is introduced flexibly rather than imposed uniformly.\n\nThose sceptical of shorter weeks raise valid operational concerns, especially for customer-facing and small-scale firms. Retail shops, hospitals, and logistics companies rely on continuous physical presence; cutting individual shifts without reducing pay forces these businesses either to hire additional staff at unsustainable cost or to restrict operating hours, which can weaken regional competitiveness.\n\nConversely, evidence from pilot trials across Britain and Iceland suggests that reducing routine meetings and unproductive presenteeism allows office teams to deliver equivalent output in four concentrated days. Moreover, lower burnout substantially curtails absenteeism and staff turnover, saving firms considerable recruitment expenses over the medium term.\n\nIn conclusion, while a blanket mandate would strain shift-based small businesses, adopting compressed four-day schedules selectively across project-driven industries offers a pragmatic balance between human sustainability and economic performance.',
     keyVocab: ['erode competitiveness', 'unproductive presenteeism', 'curtails absenteeism', 'blanket mandate'],
     questions: [],
-    qualityScore: 95,
-    verificationStatus: 'blind-verified',
-    verificationNotes: 'Balanced dual-view Task 2 essay with explicit thesis and Band 8.5 lexical range.',
+    qualityScore: 0,
+    verificationStatus: 'community-unverified',
+    verificationNotes: 'Seed practice drill — not independently assessed and no quality score. Treat answer keys with care and report anything that looks wrong.',
     reportCount: 0,
     createdAt: '2026-12-01T07:30:00.000Z',
     updatedAt: '2026-12-01T07:30:00.000Z'
@@ -595,7 +601,7 @@ export const VERIFIED_PUBLIC_DRILLS_SEED: VerifiedQuestionSet[] = [
   // =========================================================================
   {
     id: 'pub_speak_urban_park',
-    createdBy: 'BandSprint Editorial Board',
+    createdBy: 'BandSprint seed library (unassessed)',
     module: 'speaking',
     examTrack: 'Academic',
     questionType: 'Part 2 Cue Card + Part 3 Analytical Follow-up',
@@ -610,16 +616,16 @@ export const VERIFIED_PUBLIC_DRILLS_SEED: VerifiedQuestionSet[] = [
       'Part 2 Band 8.5 Sample:\nTucked about ten minutes on foot from the busy university district in my city is a restored lakeside courtyard known locally as Crescent Park. Even though double-decker buses rumble past the main avenue outside, thick hedges and mature rain trees muffle almost all the traffic noise once you step through the brick archway.\n\nI try to head there at least twice a week in the late afternoon, usually after finishing intense reading practice. More often than not, I bring a small notebook or listen to a podcast while walking slowly along the water’s edge, watching commuters unwind and older residents playing chess under the pavilion.\n\nThe main reason this spot means so much to me is that it provides mental breathing room. Living in a densely populated neighbourhood, it is easy to feel perpetually rushed, yet twenty quiet minutes beside the lake genuinely resets my concentration and lifts my mood for the evening ahead.',
     keyVocab: ['sensory calm', 'muffle traffic noise', 'mental breathing room', 'densely populated'],
     questions: [],
-    qualityScore: 96,
-    verificationStatus: 'blind-verified',
-    verificationNotes: 'Complete Part 2 cue card + Part 3 questions + Band 8.5 spoken model with UK voice.',
+    qualityScore: 0,
+    verificationStatus: 'community-unverified',
+    verificationNotes: 'Seed practice drill — not independently assessed and no quality score. Treat answer keys with care and report anything that looks wrong.',
     reportCount: 0,
     createdAt: '2026-12-01T07:20:00.000Z',
     updatedAt: '2026-12-01T07:20:00.000Z'
   },
   {
     id: 'pub_speak_skill_learned',
-    createdBy: 'BandSprint Editorial Board',
+    createdBy: 'BandSprint seed library (unassessed)',
     module: 'speaking',
     examTrack: 'Academic',
     questionType: 'Part 3 Abstract Debate & Hedging',
@@ -634,9 +640,9 @@ export const VERIFIED_PUBLIC_DRILLS_SEED: VerifiedQuestionSet[] = [
       'Part 3 Band 8.5 Sample:\nI would argue that micro-credentials are far more likely to complement traditional degrees than replace them outright. For rapidly evolving technical fields—such as data visualisation or digital design—short, project-based certificates let professionals upgrade specific skills without stepping out of the workforce for three years. Having said that, a conventional university degree still provides structured mentorship, sustained academic debate, and interdisciplinary breadth that bite-sized modules rarely replicate on their own.',
     keyVocab: ['complement rather than replace', 'interdisciplinary breadth', 'hit a brick wall', 'bite-sized modules'],
     questions: [],
-    qualityScore: 95,
-    verificationStatus: 'blind-verified',
-    verificationNotes: 'Speaking Parts 1–3 alignment with natural British hedging and C1 lexical markers.',
+    qualityScore: 0,
+    verificationStatus: 'community-unverified',
+    verificationNotes: 'Seed practice drill — not independently assessed and no quality score. Treat answer keys with care and report anything that looks wrong.',
     reportCount: 0,
     createdAt: '2026-12-01T07:10:00.000Z',
     updatedAt: '2026-12-01T07:10:00.000Z'

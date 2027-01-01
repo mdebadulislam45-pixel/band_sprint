@@ -93,7 +93,7 @@ describe('Gemini 7.3 consistency', () => {
 
   it('Barnaby: desktop gutter, smaller dock, decorative layers named as such', () => {
     assert.match(read('src/App.tsx'), /hideFloatingBarnaby \? 'lg:pr-8' : 'lg:pr-32'/);
-    assert.match(read('src/components/FloatingBarnaby.tsx'), /md:w-\[88px\] md:h-\[88px\]/);
+    assert.match(read('src/components/FloatingBarnaby.tsx'), /md:w-\[84px\] md:h-\[84px\]/);
     assert.match(read('src/components/BarnabyRig.tsx'), /data-barnaby-decorative-layer="true"/);
     assert.match(read('src/components/FloatingBarnaby.tsx'), /aria-label="Ask Barnaby IELTS mentor/);
   });

@@ -314,21 +314,21 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
         <div className="space-y-2">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-bold">
             <Sparkles className="w-3.5 h-3.5 text-[#0F4C45]" />
-            <span>Saved Vocab Quiz (বাংলা অর্থ দেখে ইংরেজি শব্দ)</span>
+            <span>Saved Vocab Quiz (<span lang="bn">বাংলা অর্থ দেখে ইংরেজি শব্দ</span>)</span>
           </div>
 
-          <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight font-bengali">
+          <h2 lang="bn" className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight font-bengali">
             আপনার সেভ করা কোনো ভোকাবুলারি খুঁজে পাওয়া যায়নি!
           </h2>
 
           <p className="text-xs sm:text-sm text-slate-600 max-w-lg mx-auto leading-relaxed">
-            VocabDeck-এর ফ্ল্যাশ কার্ড বা তালিকা ভিউ থেকে শব্দগুলির <Bookmark className="w-3.5 h-3.5 inline text-amber-500" /> সেভ/বুকমার্ক বাটনে ক্লিক করে আপনার পছন্দমতো ভোকাবুলারি লিস্ট তৈরি করুন।
+            VocabDeck-<span lang="bn">এর ফ্ল্যাশ কার্ড বা তালিকা ভিউ থেকে শব্দগুলির</span> <Bookmark className="w-3.5 h-3.5 inline text-amber-500" /> <span lang="bn">সেভ/বুকমার্ক বাটনে ক্লিক করে আপনার পছন্দমতো ভোকাবুলারি লিস্ট তৈরি করুন</span>।
           </p>
         </div>
 
         {/* Quick Start Buttons */}
         <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-          <div className="text-xs font-bold text-slate-700 font-mono uppercase tracking-wider">
+          <div lang="bn" className="text-xs font-bold text-slate-700 font-mono uppercase tracking-wider">
             তাত্ক্ষণিক প্র্যাকটিস শুরু করতে যেকোনো একটি বেছে নিন:
           </div>
 
@@ -339,7 +339,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
               className="p-3.5 rounded-2xl bg-[#0F4C45] hover:bg-[#0B3833] text-white font-bold text-xs shadow-md transition active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
             >
               <Award className="w-4 h-4 text-amber-300" />
-              <span>C1/C2 Band 8+ শব্দ সেভ করুন (20 items)</span>
+              <span>C1/C2 Band 8+ <span lang="bn">শব্দ সেভ করুন</span> (20 items)</span>
             </button>
 
             <button
@@ -348,7 +348,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
               className="p-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-md transition active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              <span>Mastered Words সেভ করে পরীক্ষা দিন</span>
+              <span>Mastered Words <span lang="bn">সেভ করে পরীক্ষা দিন</span></span>
             </button>
           </div>
         </div>
@@ -376,7 +376,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
             Saved Vocabulary Quiz Completed!
           </h2>
 
-          <p className="text-xs text-slate-500 font-bengali">
+          <p lang="bn" className="text-xs text-slate-500 font-bengali">
             আপনার সেভ করা লিস্টের সকল বাংলা অর্থ দেখে ইংরেজি শব্দ টেস্ট সম্পন্ন করেছেন।
           </p>
         </div>
@@ -410,7 +410,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
             <div className="flex items-center justify-between text-rose-900 font-bold text-xs font-mono">
               <span className="flex items-center gap-1.5">
                 <XCircle className="w-4 h-4 text-rose-600" />
-                <span>ভুল হওয়া শব্দসমূহ ({missedCards.length} Items)</span>
+                <span><span lang="bn">ভুল হওয়া শব্দসমূহ</span> ({missedCards.length} Items)</span>
               </span>
               <span>Review Needed</span>
             </div>
@@ -423,7 +423,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
                 >
                   <div>
                     <span className="font-extrabold text-slate-900 text-sm">"{c.item}"</span>
-                    <span className="text-slate-500 font-bengali ml-2">({c.banglaMeaning})</span>
+                    <span className="text-slate-500 font-bengali ml-2">(<span lang="bn">{c.banglaMeaning}</span>)</span>
                   </div>
 
                   <div className="flex items-center gap-1">
@@ -454,7 +454,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
               className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-xs transition active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>কেবল ভুল হওয়া শব্দগুলির আবার পরীক্ষা দিন ({missedCards.length})</span>
+              <span><span lang="bn">কেবল ভুল হওয়া শব্দগুলির আবার পরীক্ষা দিন</span> ({missedCards.length})</span>
             </button>
           </div>
         )}
@@ -467,7 +467,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
             className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-md transition active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
           >
             <RotateCcw className="w-4 h-4 text-amber-300" />
-            <span>সম্পূর্ণ কুইজ পুনরায় শুরু করুন</span>
+            <span lang="bn">সম্পূর্ণ কুইজ পুনরায় শুরু করুন</span>
           </button>
         </div>
       </div>
@@ -517,7 +517,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
             }`}
           >
             <Send className="w-3.5 h-3.5 text-[#0F4C45]" />
-            <span>ইংরেজি টাইপ করুন</span>
+            <span lang="bn">ইংরেজি টাইপ করুন</span>
           </button>
           <button
             type="button"
@@ -530,7 +530,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
             }`}
           >
             <Layers className="w-3.5 h-3.5 text-blue-600" />
-            <span>এমসিকিউ (4 Choices)</span>
+            <span><span lang="bn">এমসিকিউ</span> (4 Choices)</span>
           </button>
         </div>
       </div>
@@ -539,7 +539,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
       <div className="space-y-1">
         <div className="flex items-center justify-between text-[11px] font-mono font-bold text-slate-500">
           <span>
-            প্রশ্ন {currentIndex + 1} / {quizPool.length}
+            <span lang="bn">প্রশ্ন</span> {currentIndex + 1} / {quizPool.length}
           </span>
           <span>{progressPercent}% Complete</span>
         </div>
@@ -561,10 +561,10 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
             </span>
             <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-mono font-semibold">
               {currentCard.category === 'idiom'
-                ? 'বাগধারা'
+                ? <span lang="bn">বাগধারা</span>
                 : currentCard.category === 'phrase'
-                ? 'বাক্যাংশ'
-                : 'শব্দ'}
+                ? <span lang="bn">বাক্যাংশ</span>
+                : <span lang="bn">শব্দ</span>}
             </span>
             <span className="text-xs text-slate-400 font-medium">{currentCard.topic}</span>
           </div>
@@ -587,24 +587,24 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
 
         {/* PROMPT: BANGLA MEANING CALLOUT DISPLAY */}
         <div className="text-center py-2 space-y-3">
-          <div className="text-xs text-amber-800 font-mono font-bold uppercase tracking-widest">
+          <div lang="bn" className="text-xs text-amber-800 font-mono font-bold uppercase tracking-widest">
             বাংলা অর্থ দেখে ইংরেজি শব্দ বলুন/টাইপ করুন:
           </div>
 
           <div className="p-5 rounded-2xl bg-[#FEF6E8] border-2 border-amber-300 text-slate-900 shadow-xs space-y-2">
             <h2 className="text-2xl sm:text-3xl font-black text-slate-950 font-bengali tracking-tight leading-snug">
-              "{currentCard.banglaMeaning}"
+              "<span lang="bn">{currentCard.banglaMeaning}</span>"
             </h2>
 
             {currentCard.banglaPronunciation && (
               <div className="text-xs text-purple-800 font-mono font-semibold">
-                উচ্চারণ সংকেত: [{currentCard.banglaPronunciation}]
+                <span lang="bn">উচ্চারণ সংকেত</span>: [<span lang="bn">{currentCard.banglaPronunciation}</span>]
               </div>
             )}
           </div>
 
           {currentCard.banglaExplanation && (
-            <p className="text-xs text-slate-600 font-bengali italic max-w-lg mx-auto">
+            <p lang="bn" className="text-xs text-slate-600 font-bengali italic max-w-lg mx-auto">
               {currentCard.banglaExplanation}
             </p>
           )}
@@ -619,7 +619,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
                   className="text-xs text-[#0F4C45] hover:text-indigo-800 font-bold inline-flex items-center gap-1 cursor-pointer"
                 >
                   <HelpCircle className="w-3.5 h-3.5" />
-                  <span>ইঙ্গিত / Hint দেখুন (First Letter & Length)</span>
+                  <span><span lang="bn">ইঙ্গিত</span> / Hint <span lang="bn">দেখুন</span> (First Letter & Length)</span>
                 </button>
               ) : (
                 <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-mono text-indigo-900 font-bold animate-fade-in inline-block">
@@ -656,7 +656,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
                   disabled={!userTypedInput.trim()}
                   className="absolute right-2 top-1/2 -translate-y-1/2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white font-bold text-xs shadow-xs transition active:scale-95 cursor-pointer flex items-center gap-1.5"
                 >
-                  <span>যাচাই করুন</span>
+                  <span lang="bn">যাচাই করুন</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               )}
@@ -677,7 +677,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
                   }}
                   className="text-rose-600 hover:text-rose-800 font-semibold cursor-pointer"
                 >
-                  উত্তর জানা নেই (Show Answer)
+                  <span lang="bn">উত্তর জানা নেই</span> (Show Answer)
                 </button>
               </div>
             )}
@@ -744,12 +744,12 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
                 {isCorrect ? (
                   <>
                     <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                    <span className="text-emerald-900 font-black">অসাধারণ! সঠিক উত্তর! (Correct Answer)</span>
+                    <span className="text-emerald-900 font-black"><span lang="bn">অসাধারণ! সঠিক উত্তর</span>! (Correct Answer)</span>
                   </>
                 ) : (
                   <>
                     <XCircle className="w-5 h-5 text-rose-600 shrink-0" />
-                    <span className="text-rose-900 font-black">ভুল হয়েছে! (Incorrect)</span>
+                    <span className="text-rose-900 font-black"><span lang="bn">ভুল হয়েছে</span>! (Incorrect)</span>
                   </>
                 )}
               </div>
@@ -768,7 +768,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
             {/* Target English Word Display */}
             <div className="p-3.5 rounded-xl bg-white border border-slate-200/80 space-y-1">
               <div className="text-[10px] font-mono font-bold uppercase text-slate-400">
-                সঠিক ইংরেজি শব্দ / Expression:
+                <span lang="bn">সঠিক ইংরেজি শব্দ</span> / Expression:
               </div>
               <div className="text-xl sm:text-2xl font-black text-slate-900 font-mono tracking-tight">
                 "{currentCard.item}"
@@ -796,7 +796,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
                   className="px-3 py-1.5 rounded-xl bg-white text-rose-700 hover:bg-rose-100 border border-rose-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
                 >
                   <Archive className="w-3.5 h-3.5 text-rose-600" />
-                  <span>Vault-এ যোগ করুন</span>
+                  <span>Vault-<span lang="bn">এ যোগ করুন</span></span>
                 </button>
 
                 {onToggleMastery && (
@@ -819,7 +819,7 @@ export const SavedVocabBanglaQuiz: React.FC<SavedVocabBanglaQuizProps> = ({
                 onClick={handleNextQuestion}
                 className="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-md transition active:scale-95 flex items-center gap-1.5 cursor-pointer ml-auto"
               >
-                <span>পরবর্তী প্রশ্ন (Next)</span>
+                <span><span lang="bn">পরবর্তী প্রশ্ন</span> (Next)</span>
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>

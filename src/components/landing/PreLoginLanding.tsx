@@ -358,14 +358,14 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
               className="lg:col-span-7 flex flex-col justify-center space-y-4 sm:space-y-6"
             >
               <p className="text-xs sm:text-sm font-medium text-[#0F4C45]">
-                IELTS Academic &amp; General Training · Computer-delivered practice · English with বাংলা explanations
+                IELTS Academic &amp; General Training · Computer-delivered practice · English with <span lang="bn">বাংলা</span> explanations
               </p>
 
               <h1
                 className="font-display font-bold tracking-tight text-[#0E1F1E] leading-[1.08] max-w-2xl"
                 style={{ fontSize: 'clamp(1.75rem, 4.4vw, 3.65rem)', textWrap: 'balance' }}
               >
-                IELTS practice for Bangladeshi students, with the mistakes explained in বাংলা.
+                IELTS practice for Bangladeshi students, with the mistakes explained in <span lang="bn">বাংলা</span>.
               </h1>
 
               <p className="text-[#566664] text-[15px] sm:text-lg leading-relaxed max-w-xl">
@@ -434,7 +434,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                   ))}
                 </ol>
                 <p className="mt-4 text-xs leading-relaxed text-[#566664]">
-                  Writing and Speaking feedback follows the four IELTS criteria (Task Response, Coherence &amp; Cohesion, Lexical Resource, Grammatical Range &amp; Accuracy). Explanations are in English and বাংলা — including the errors Bangla speakers make most, such as missing <em>a</em>/<em>the</em> (Bangla has no articles) and prepositions chosen by translation, like “discuss about”.
+                  Writing and Speaking feedback follows the four IELTS criteria (Task Response, Coherence &amp; Cohesion, Lexical Resource, Grammatical Range &amp; Accuracy). Explanations are in English and <span lang="bn">বাংলা</span> — including the errors Bangla speakers make most, such as missing <em>a</em>/<em>the</em> (Bangla has no articles) and prepositions chosen by translation, like “discuss about”.
                 </p>
               </nav>
             </motion.div>
@@ -699,11 +699,11 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
                 <h3 className="font-display text-lg font-bold text-[#0E1F1E]">A vocabulary entry, as printed</h3>
                 <div className="border-t-2 border-[#0E1F1E] pt-3">
                   <p className="font-display text-2xl font-bold text-[#0E1F1E]">substantial <span className="text-sm font-normal italic text-[#566664]">adjective · B2</span></p>
-                  <p className="mt-2 text-sm leading-relaxed text-[#0E1F1E]">Large in amount or importance — উল্লেখযোগ্য।</p>
+                  <p className="mt-2 text-sm leading-relaxed text-[#0E1F1E]">Large in amount or importance — <span lang="bn">উল্লেখযোগ্য</span>।</p>
                   <p className="mt-1 text-sm leading-relaxed text-[#566664]">“A substantial increase in costs.” In Task 2, prefer it to “very big” when describing a change in data or spending.</p>
                 </div>
                 <p className="text-sm leading-relaxed text-[#566664]">
-                  Entries give the বাংলা meaning and a usage note, because knowing the translation is not the same as knowing where the word fits. The same applies to articles and prepositions: বাংলা explanations point out where a direct translation from Bangla produces “discuss about” or a missing <em>the</em>, and what to write instead.
+                  Entries give the <span lang="bn">বাংলা</span> meaning and a usage note, because knowing the translation is not the same as knowing where the word fits. The same applies to articles and prepositions: <span lang="bn">বাংলা</span> explanations point out where a direct translation from Bangla produces “discuss about” or a missing <em>the</em>, and what to write instead.
                 </p>
               </div>
             </div>
@@ -843,7 +843,7 @@ export const PreLoginLanding: React.FC<PreLoginLandingProps> = ({
               <div className="space-y-4 lg:col-span-4">
                 <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#566664]">Free — no card needed</p>
                 <p className="flex items-baseline gap-2">
-                  <span className="font-mono text-4xl font-bold text-[#0E1F1E] tabular-nums">৳0</span>
+                  <span lang="bn" className="font-mono text-4xl font-bold text-[#0E1F1E] tabular-nums">৳0</span>
                   <span className="text-sm text-[#566664]">BDT · no bKash, no card</span>
                 </p>
                 <p className="text-sm leading-relaxed text-[#566664]">

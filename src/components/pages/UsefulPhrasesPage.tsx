@@ -22,6 +22,7 @@ import { LexicalTopicPackGrid, LexicalTopicPack, resolveLexicalTopicMeta } from 
 import { LexicalAudioToolbar } from '../vocab/LexicalAudioToolbar';
 import { plural } from '../../utils/studentNumbers';
 import { consumeGlobalSearchTerm } from '../../utils/globalSearchHandoff';
+import { useModalDialog } from '../common/useModalDialog';
 import { normalizeVocabTerm } from '../../utils/vocabTerm';
 
 interface UsefulPhrasesPageProps {
@@ -227,6 +228,12 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
     voice.stop();
     setSelectedPhrase(null);
   };
+  // Phrase-detail dialog: Escape, focus trap, initial + return focus,
+  // scroll lock. Escape takes the same path as the close button.
+  const phraseDialogRef = useModalDialog({
+    isOpen: selectedPhrase !== null,
+    onClose: closeSelectedPhrase,
+  });
 
   const handleCopy = (text: string, id: string, e?: React.MouseEvent) => {
     e?.stopPropagation();
@@ -412,7 +419,7 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
                   {item.phrase}
                 </h3>
                 <p className="text-xs font-bold text-emerald-800 dark:text-emerald-400 mt-0.5 font-bengali leading-relaxed">
-                  বাংলা অর্থ: {item.meaning_bn}
+                  <span lang="bn">বাংলা অর্থ</span>: <span lang="bn">{item.meaning_bn}</span>
                 </p>
               </div>
 
@@ -432,7 +439,7 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
             <div className="flex items-center justify-between pt-1.5 border-t border-slate-100 dark:border-[#1E3330] text-xs">
               <span className="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 text-blue-900 dark:text-blue-300 font-bold text-[11px] font-bengali flex items-center gap-1 transition">
                 <BookOpen className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
-                <span>বিস্তারিত অর্থ ও পরীক্ষার টিপস দেখুন →</span>
+                <span lang="bn">বিস্তারিত অর্থ ও পরীক্ষার টিপস দেখুন →</span>
               </span>
             </div>
           </div>
@@ -469,8 +476,11 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
           className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fade-in"
         >
           <div
+            ref={phraseDialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
+            aria-label="Phrase details"
             onClick={(e) => e.stopPropagation()}
             className="bg-white rounded-3xl max-w-lg w-full max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-4 shadow-2xl border-2 border-slate-200 animate-fade-in relative text-slate-900"
           >
@@ -527,10 +537,10 @@ export const UsefulPhrasesPage: React.FC<UsefulPhrasesPageProps> = ({ onBack, on
 
               {/* Bangla Meaning Box */}
               <div className="p-3.5 rounded-2xl bg-amber-50/90 border border-amber-300 text-slate-900 text-xs sm:text-sm font-medium shadow-2xs space-y-1">
-                <div className="font-mono text-[11px] uppercase font-bold text-amber-900">
+                <div lang="bn" className="font-mono text-[11px] uppercase font-bold text-amber-900">
                   বাংলা অর্থ ও মূল ভাব:
                 </div>
-                <div className="font-extrabold text-slate-900 text-sm sm:text-base font-bengali leading-snug">
+                <div lang="bn" className="font-extrabold text-slate-900 text-sm sm:text-base font-bengali leading-snug">
                   {selectedPhrase.meaning_bn}
                 </div>
               </div>

@@ -29,7 +29,27 @@ export interface ActiveLabDraftsState {
   readingPassageId: string;
   listeningSection: 1 | 2 | 3 | 4;
   updatedAt: number;
+  /**
+   * Per-field mutation stamps for the deletable draft fields. An
+   * empty draft with a newer stamp is a deletion tombstone: merge
+   * must keep it empty instead of resurrecting the other device's
+   * stale copy via `remote || local` (reaudit 2027-01-01 P1-2).
+   * Absent on legacy payloads — merge then falls back to the
+   * whole-state updatedAt, preserving the old behaviour.
+   */
+  draftUpdatedAt?: {
+    writingTask1Draft?: number;
+    writingTask2Draft?: number;
+    readingPassageId?: number;
+  };
 }
+
+export type ActiveLabDraftField = 'writingTask1Draft' | 'writingTask2Draft' | 'readingPassageId';
+export const ACTIVE_LAB_DRAFT_FIELDS: readonly ActiveLabDraftField[] = [
+  'writingTask1Draft',
+  'writingTask2Draft',
+  'readingPassageId'
+];
 
 export const ADAPTIVE_PREFERENCES_STORAGE_KEY = 'bandsprint_adaptive_preferences_v1';
 export const ACTIVE_LAB_DRAFTS_STORAGE_KEY = 'bandsprint_active_lab_drafts_v1';
@@ -233,6 +253,18 @@ export function sanitizeActiveLabDrafts(raw: unknown): ActiveLabDraftsState {
       ? Math.floor(obj.updatedAt)
       : 0;
 
+  const rawStamps =
+    obj.draftUpdatedAt && typeof obj.draftUpdatedAt === 'object'
+      ? (obj.draftUpdatedAt as Record<string, unknown>)
+      : {};
+  const draftUpdatedAt: NonNullable<ActiveLabDraftsState['draftUpdatedAt']> = {};
+  for (const field of ACTIVE_LAB_DRAFT_FIELDS) {
+    const v = rawStamps[field];
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+      draftUpdatedAt[field] = Math.floor(v);
+    }
+  }
+
   return {
     activeModule,
     writingTask1PromptId:
@@ -254,7 +286,8 @@ export function sanitizeActiveLabDrafts(raw: unknown): ActiveLabDraftsState {
     readingPassageId:
       typeof obj.readingPassageId === 'string' ? obj.readingPassageId.slice(0, 128) : '',
     listeningSection,
-    updatedAt
+    updatedAt,
+    ...(Object.keys(draftUpdatedAt).length > 0 ? { draftUpdatedAt } : {})
   };
 }
 
@@ -276,10 +309,29 @@ export function saveActiveLabDrafts(
   options?: { skipCloud?: boolean }
 ): ActiveLabDraftsState {
   const current = loadActiveLabDrafts();
+  const stampAt = partial.updatedAt ?? Date.now();
+  // Stamp every draft field this save actually changes — including
+  // clearing it to '' — so the change (or deletion) wins merges
+  // against stale copies on other devices. A caller-supplied
+  // draftUpdatedAt (merge/hydration) is preserved, never rewound.
+  const draftUpdatedAt = { ...(current.draftUpdatedAt ?? {}), ...(partial.draftUpdatedAt ?? {}) };
+  for (const field of ACTIVE_LAB_DRAFT_FIELDS) {
+    if (
+      field in partial &&
+      partial[field] !== current[field] &&
+      typeof partial.draftUpdatedAt?.[field] !== 'number'
+    ) {
+      // Only stamp fresh user edits. Merge/hydration saves carry the
+      // winning stamp explicitly; bumping it to the whole-state
+      // updatedAt would inflate the tombstone/edit time.
+      draftUpdatedAt[field] = Math.max(draftUpdatedAt[field] ?? 0, stampAt);
+    }
+  }
   const next = sanitizeActiveLabDrafts({
     ...current,
     ...partial,
-    updatedAt: partial.updatedAt ?? Date.now()
+    draftUpdatedAt,
+    updatedAt: stampAt
   });
 
   if (typeof localStorage !== 'undefined') {
@@ -304,47 +356,86 @@ export function mergeActiveLabDrafts(
   remoteRaw: unknown
 ): ActiveLabDraftsState {
   const remote = sanitizeActiveLabDrafts(remoteRaw);
-  if (remote.updatedAt >= local.updatedAt) {
-    const t2Draft = remote.writingTask2Draft || local.writingTask2Draft;
-    const t2SameAsLocal = Boolean(t2Draft && t2Draft === local.writingTask2Draft);
-    const t1Draft = remote.writingTask1Draft || local.writingTask1Draft;
-    const t1SameAsLocal = Boolean(t1Draft && t1Draft === local.writingTask1Draft);
-    return {
-      ...remote,
-      writingTask1Draft: t1Draft,
-      writingTask1Prompt:
-        remote.writingTask1Prompt || (t1SameAsLocal ? local.writingTask1Prompt : ''),
-      writingTask1PromptVerified:
-        remote.writingTask1PromptVerified || (t1SameAsLocal ? local.writingTask1PromptVerified : false),
-      writingTask2Draft: t2Draft,
-      writingTask2PromptId:
-        remote.writingTask2PromptId || (t2SameAsLocal ? local.writingTask2PromptId : ''),
-      writingTask2Prompt:
-        remote.writingTask2Prompt || (t2SameAsLocal ? local.writingTask2Prompt : ''),
-      writingTask2PromptVerified:
-        remote.writingTask2PromptVerified || (t2SameAsLocal ? local.writingTask2PromptVerified : false),
-      readingPassageId: remote.readingPassageId || local.readingPassageId
-    };
-  }
-  const t2Draft = local.writingTask2Draft || remote.writingTask2Draft;
-  const t2CameFromRemote = !local.writingTask2Draft && Boolean(remote.writingTask2Draft);
-  const t1Draft = local.writingTask1Draft || remote.writingTask1Draft;
-  const t1CameFromRemote = !local.writingTask1Draft && Boolean(remote.writingTask1Draft);
-  return {
-    ...local,
-    writingTask1Draft: t1Draft,
-    writingTask1Prompt: t1CameFromRemote ? remote.writingTask1Prompt : local.writingTask1Prompt,
-    writingTask1PromptVerified: t1CameFromRemote
-      ? remote.writingTask1PromptVerified
-      : local.writingTask1PromptVerified,
-    writingTask2Draft: t2Draft,
-    writingTask2PromptId: t2CameFromRemote ? remote.writingTask2PromptId : local.writingTask2PromptId,
-    writingTask2Prompt: t2CameFromRemote ? remote.writingTask2Prompt : local.writingTask2Prompt,
-    writingTask2PromptVerified: t2CameFromRemote
-      ? remote.writingTask2PromptVerified
-      : local.writingTask2PromptVerified,
-    readingPassageId: local.readingPassageId || remote.readingPassageId
+  const cleanLocal = sanitizeActiveLabDrafts(local);
+  const base = remote.updatedAt >= cleanLocal.updatedAt ? remote : cleanLocal;
+
+  // Per-field last-writer-wins for deletable drafts. The old
+  // `remote.draft || local.draft` union resurrected cleared drafts:
+  // an empty value could never win. Now an empty draft carrying a
+  // newer per-field stamp is a deletion tombstone and stays empty;
+  // a genuinely newer edit on the other device still wins.
+  // Legacy payloads (no stamps at all) fall back to whole-state
+  // updatedAt so pre-tombstone data merges exactly as before.
+  const fieldTime = (side: ActiveLabDraftsState, field: ActiveLabDraftField): number => {
+    const stamp = side.draftUpdatedAt?.[field];
+    if (typeof stamp === 'number' && stamp > 0) return stamp;
+    const hasAnyStamp = ACTIVE_LAB_DRAFT_FIELDS.some(
+      (f) => typeof side.draftUpdatedAt?.[f] === 'number'
+    );
+    return hasAnyStamp ? 0 : side.updatedAt;
   };
+
+  const merged: ActiveLabDraftsState = {
+    ...base,
+    updatedAt: Math.max(cleanLocal.updatedAt, remote.updatedAt)
+  };
+  const draftUpdatedAt: NonNullable<ActiveLabDraftsState['draftUpdatedAt']> = {};
+  const winnerByField = new Map<ActiveLabDraftField, ActiveLabDraftsState>();
+
+  for (const field of ACTIVE_LAB_DRAFT_FIELDS) {
+    const localTime = fieldTime(cleanLocal, field);
+    const remoteTime = fieldTime(remote, field);
+    let winner: ActiveLabDraftsState;
+    const neitherStamped =
+      typeof cleanLocal.draftUpdatedAt?.[field] !== 'number' &&
+      typeof remote.draftUpdatedAt?.[field] !== 'number';
+    if (neitherStamped && Boolean(cleanLocal[field]) !== Boolean(remote[field])) {
+      // Legacy vs legacy: no tombstone evidence either way, keep the
+      // old union behaviour so a fresh/empty device cannot wipe a
+      // draft written before per-field stamps existed.
+      winner = cleanLocal[field] ? cleanLocal : remote;
+    } else if (localTime !== remoteTime) {
+      winner = localTime > remoteTime ? cleanLocal : remote;
+    } else if (!cleanLocal[field] || !remote[field]) {
+      // Tie: deletion wins over a stale copy with the same stamp.
+      winner = !cleanLocal[field] ? cleanLocal : remote;
+    } else {
+      winner = base;
+    }
+    winnerByField.set(field, winner);
+    merged[field] = winner[field];
+    const stamp = Math.max(
+      cleanLocal.draftUpdatedAt?.[field] ?? 0,
+      remote.draftUpdatedAt?.[field] ?? 0
+    );
+    if (stamp > 0) draftUpdatedAt[field] = stamp;
+  }
+  if (Object.keys(draftUpdatedAt).length > 0) merged.draftUpdatedAt = draftUpdatedAt;
+
+  // Prompt metadata follows the side whose draft won, so a restored
+  // draft never pairs with the other device's prompt (and a cleared
+  // draft does not keep a stale prompt alive on its own).
+  const t1Winner = winnerByField.get('writingTask1Draft') ?? base;
+  const t1Loser = t1Winner === cleanLocal ? remote : cleanLocal;
+  merged.writingTask1Prompt =
+    t1Winner.writingTask1Prompt || (merged.writingTask1Draft ? t1Loser.writingTask1Prompt : '');
+  merged.writingTask1PromptVerified =
+    t1Winner.writingTask1PromptVerified ||
+    (merged.writingTask1Draft ? t1Loser.writingTask1PromptVerified : false);
+  merged.writingTask1PromptId =
+    t1Winner.writingTask1PromptId || base.writingTask1PromptId;
+
+  const t2Winner = winnerByField.get('writingTask2Draft') ?? base;
+  const t2Loser = t2Winner === cleanLocal ? remote : cleanLocal;
+  merged.writingTask2PromptId =
+    t2Winner.writingTask2PromptId || (merged.writingTask2Draft ? t2Loser.writingTask2PromptId : '');
+  merged.writingTask2Prompt =
+    t2Winner.writingTask2Prompt || (merged.writingTask2Draft ? t2Loser.writingTask2Prompt : '');
+  merged.writingTask2PromptVerified =
+    t2Winner.writingTask2PromptVerified ||
+    (merged.writingTask2Draft ? t2Loser.writingTask2PromptVerified : false);
+
+  return sanitizeActiveLabDrafts(merged);
 }
 
 /**

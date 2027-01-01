@@ -322,7 +322,7 @@ export const SentenceUpgradeClinic: React.FC<SentenceUpgradeClinicProps> = ({
                       {u.reasonEn}
                     </p>
                     <p className="font-semibold text-[#0F4C45] dark:text-[#7CD4C4]">
-                      বাংলা টিপ: {u.tipBn}
+                      <span lang="bn">বাংলা টিপ</span>: <span lang="bn">{u.tipBn}</span>
                     </p>
                   </div>
                 ))}

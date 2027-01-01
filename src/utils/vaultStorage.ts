@@ -11,6 +11,113 @@ import {
 } from './dailySprintProgressStore';
 
 const getVaultKey = () => getUserScopedKey('ielts_sprint_mistake_vault_v1');
+const getVaultTombstonesKey = () =>
+  getUserScopedKey('ielts_sprint_mistake_vault_tombstones_v1');
+
+/**
+ * Deletion tombstone for one vault record. Union merges alone cannot
+ * distinguish "deleted here" from "not yet seen here", so a stale
+ * device re-uploaded deleted items (reaudit 2027-01-01 P1-2).
+ * Tombstones persist locally (offline deletes included) and sync as
+ * scrubbed Firestore docs; a record only survives its tombstone when
+ * it was genuinely edited/re-added AFTER the deletion timestamp.
+ */
+export interface VaultTombstone {
+  id: string;
+  deletedAt: number;
+  /** Hash of the normalized dedupe key (mistakeTombstoneKey), so a
+   * stale copy under another id also dies. Bounded length. */
+  dedupeKey?: string;
+}
+
+export const VAULT_TOMBSTONE_CAP = 1000;
+
+export function sanitizeVaultTombstones(raw: unknown): VaultTombstone[] {
+  if (!Array.isArray(raw)) return [];
+  const byId = new Map<string, VaultTombstone>();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const e = entry as Record<string, unknown>;
+    const id = typeof e.id === 'string' ? e.id.slice(0, 128) : '';
+    const deletedAt =
+      typeof e.deletedAt === 'number' && Number.isFinite(e.deletedAt) && e.deletedAt > 0
+        ? Math.floor(e.deletedAt)
+        : 0;
+    if (!id || !deletedAt) continue;
+    const dedupeKey =
+      typeof e.dedupeKey === 'string' && e.dedupeKey ? e.dedupeKey.slice(0, 512) : undefined;
+    const existing = byId.get(id);
+    if (!existing || deletedAt > existing.deletedAt) {
+      byId.set(id, { id, deletedAt, dedupeKey: dedupeKey ?? existing?.dedupeKey });
+    } else if (dedupeKey && !existing.dedupeKey) {
+      existing.dedupeKey = dedupeKey;
+    }
+  }
+  return Array.from(byId.values())
+    .sort((a, b) => b.deletedAt - a.deletedAt)
+    .slice(0, VAULT_TOMBSTONE_CAP);
+}
+
+/** Union tombstones from two devices; newest deletion per id wins. */
+export function mergeVaultTombstones(
+  a: readonly VaultTombstone[],
+  b: readonly VaultTombstone[]
+): VaultTombstone[] {
+  return sanitizeVaultTombstones([...a, ...b]);
+}
+
+/**
+ * Drop records killed by a tombstone (same id, or same dedupe key
+ * under a different id). A record whose mutation stamp is strictly
+ * after the deletion is a genuine re-add/edit and survives.
+ */
+export function applyVaultTombstones(
+  items: readonly MistakeItem[],
+  tombstones: readonly VaultTombstone[]
+): MistakeItem[] {
+  if (tombstones.length === 0) return [...items];
+  const byId = new Map<string, number>();
+  const byKey = new Map<string, number>();
+  for (const t of tombstones) {
+    byId.set(t.id, Math.max(byId.get(t.id) ?? 0, t.deletedAt));
+    if (t.dedupeKey) byKey.set(t.dedupeKey, Math.max(byKey.get(t.dedupeKey) ?? 0, t.deletedAt));
+  }
+  return items.filter((item) => {
+    const recordTs = mistakeRecordTimestamp(item);
+    const idDeletedAt = byId.get(item.id);
+    if (idDeletedAt !== undefined && recordTs <= idDeletedAt) return false;
+    const keyDeletedAt = byKey.get(mistakeTombstoneKey(item));
+    if (keyDeletedAt !== undefined && recordTs <= keyDeletedAt) return false;
+    return true;
+  });
+}
+
+export function getVaultTombstones(): VaultTombstone[] {
+  try {
+    const raw = localStorage.getItem(getVaultTombstonesKey());
+    return raw ? sanitizeVaultTombstones(JSON.parse(raw)) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveVaultTombstones(tombstones: readonly VaultTombstone[]): VaultTombstone[] {
+  const clean = sanitizeVaultTombstones([...tombstones]);
+  try {
+    localStorage.setItem(getVaultTombstonesKey(), JSON.stringify(clean));
+  } catch {
+    // Quota/private mode: in-memory callers still apply the tombstone.
+  }
+  return clean;
+}
+
+/** Record (and persist) tombstones; returns the merged local set. */
+export function recordVaultTombstones(
+  incoming: readonly VaultTombstone[]
+): VaultTombstone[] {
+  if (incoming.length === 0) return getVaultTombstones();
+  return saveVaultTombstones(mergeVaultTombstones(getVaultTombstones(), incoming));
+}
 
 /**
  * Normalized dedupe key. The old title+module key collapsed DIFFERENT
@@ -41,6 +148,23 @@ export function mistakeDedupeKey(
   ].join('|');
 }
 
+/**
+ * Bounded tombstone key for a record: FNV-1a hash of the normalized
+ * dedupe key. Raw keys can be thousands of chars (long prompts) and
+ * would be truncated in storage/rules, silently breaking matching.
+ */
+export function mistakeTombstoneKey(
+  item: Pick<MistakeItem, 'module' | 'title' | 'prompt' | 'questionType' | 'correctAnswer'>
+): string {
+  const raw = mistakeDedupeKey(item);
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < raw.length; i += 1) {
+    hash ^= raw.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `dk_${hash.toString(16)}_${raw.length}`;
+}
+
 /** Conflict timestamp for one record: explicit mutation stamp first. */
 export function mistakeRecordTimestamp(item: MistakeItem): number {
   return item.updatedAt ?? item.lastReviewedAt ?? item.timestamp ?? 0;
@@ -64,7 +188,8 @@ function pickNewerMistake(a: MistakeItem, b: MistakeItem): MistakeItem {
  */
 export function mergeMistakeItems(
   local: readonly MistakeItem[],
-  remote: readonly MistakeItem[]
+  remote: readonly MistakeItem[],
+  tombstones: readonly VaultTombstone[] = []
 ): MistakeItem[] {
   const byId = new Map<string, MistakeItem>();
   for (const item of [...remote, ...local]) {
@@ -78,7 +203,9 @@ export function mergeMistakeItems(
     const existing = byKey.get(key);
     byKey.set(key, existing ? pickNewerMistake(existing, item) : item);
   }
-  return Array.from(byKey.values()).sort(
+  // Deletions are final against stale copies: without this filter a
+  // device that never saw the delete re-uploads the record forever.
+  return applyVaultTombstones(Array.from(byKey.values()), tombstones).sort(
     (a, b) => mistakeRecordTimestamp(b) - mistakeRecordTimestamp(a)
   );
 }
@@ -154,7 +281,17 @@ export function getMistakes(): MistakeItem[] {
       if (clean) sanitized.push(clean);
     });
 
-    return sanitized;
+    // A tombstoned record must stay deleted even if a stale snapshot
+    // wrote it back into local storage before the tombstone arrived.
+    const tombstones = getVaultTombstones();
+    if (tombstones.length === 0) return sanitized;
+    const liveIds = new Set(
+      applyVaultTombstones(
+        sanitized.filter((m) => !m.isSample),
+        tombstones
+      ).map((m) => m.id)
+    );
+    return sanitized.filter((m) => m.isSample || liveIds.has(m.id));
   } catch (err) {
     return [];
   }
@@ -167,7 +304,15 @@ export function saveMistakes(mistakes: MistakeItem[]): void {
           .map((m, idx) => sanitizeMistakeItem(m, idx))
           .filter((m): m is MistakeItem => m !== null)
       : [];
-    const safeList = mergeMistakeItems(sanitized, []);
+    const samples = sanitized.filter((m) => m.isSample);
+    const safeList = [
+      ...samples,
+      ...mergeMistakeItems(
+        sanitized.filter((m) => !m.isSample),
+        [],
+        getVaultTombstones()
+      )
+    ].sort((a, b) => mistakeRecordTimestamp(b) - mistakeRecordTimestamp(a));
     localStorage.setItem(getVaultKey(), JSON.stringify(safeList));
     window.dispatchEvent(new CustomEvent('vault_updated', { detail: safeList }));
     window.dispatchEvent(new CustomEvent('ielts_mistakes_updated', { detail: safeList }));
@@ -214,7 +359,20 @@ export function addMistake(item: Omit<MistakeItem, 'id' | 'timestamp' | 'mastere
     return existing;
   }
 
-  const now = Date.now();
+  // Re-adding a previously deleted mistake is a genuine new record:
+  // stamp it strictly after any matching tombstone so the deletion
+  // filter cannot kill it (same-millisecond delete + re-add included).
+  const candidateTombstoneKey = mistakeTombstoneKey({
+    module: safeModule,
+    title: safeTitle,
+    prompt: item.prompt,
+    questionType: item.questionType,
+    correctAnswer: typeof item.correctAnswer === 'string' ? item.correctAnswer : String(item.correctAnswer || '')
+  });
+  const matchingTombstoneAt = getVaultTombstones()
+    .filter((t) => t.dedupeKey === candidateTombstoneKey)
+    .reduce((max, t) => Math.max(max, t.deletedAt), 0);
+  const now = Math.max(Date.now(), matchingTombstoneAt + 1);
   const newMistake: MistakeItem = {
     id: 'm_' + now + '_' + Math.random().toString(36).substring(2, 7),
     timestamp: now,
@@ -463,16 +621,41 @@ export function updateMistakeRootCause(id: string, tag: DistractorRootCauseId): 
 export function deleteMistake(id: string): void {
   if (!id) return;
   const current = getMistakes();
+  const target = current.find((m) => m.id === id);
+  const deletedAt = Date.now();
+  // Tombstone first (persisted even offline / signed out), then the
+  // local removal; sync pushes the tombstone so other devices and
+  // stale snapshots cannot resurrect the record.
+  if (!target?.isSample) {
+    recordVaultTombstones([
+      { id, deletedAt, dedupeKey: target ? mistakeTombstoneKey(target) : undefined }
+    ]);
+  }
   saveMistakes(current.filter(m => m.id !== id));
   removeVaultMistakeFromDailySprint(id);
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('bandsprint_mistake_deleted', { detail: { id } }));
+    window.dispatchEvent(
+      new CustomEvent('bandsprint_mistake_deleted', { detail: { id, deletedAt } })
+    );
   }
 }
 
 export function clearMistakes(): void {
+  const current = getMistakes().filter((m) => !m.isSample);
+  const deletedAt = Date.now();
+  const tombstones: VaultTombstone[] = current.map((m) => ({
+    id: m.id,
+    deletedAt,
+    dedupeKey: mistakeTombstoneKey(m)
+  }));
+  if (tombstones.length > 0) recordVaultTombstones(tombstones);
   saveMistakes([]);
   syncUnresolvedVaultToDailySprint([]);
+  if (typeof window !== 'undefined' && tombstones.length > 0) {
+    window.dispatchEvent(
+      new CustomEvent('bandsprint_mistakes_cleared', { detail: { tombstones } })
+    );
+  }
 }
 
 export function getUnresolvedMistakesCount(): number {

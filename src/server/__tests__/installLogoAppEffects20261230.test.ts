@@ -27,11 +27,11 @@ test('install icons ship under versioned URLs so installed PWAs refresh the logo
   assert.match(vite, /handler: 'NetworkFirst'/);
   assert.doesNotMatch(vite, /src: '\/pwa-(?:192|512|maskable)/);
 
-  const manifest = JSON.parse(read('public/manifest.webmanifest'));
-  const srcs = manifest.icons.map((i: { src: string }) => i.src);
-  assert.ok(srcs.includes('/bandsprint-192-v3.png'));
-  assert.ok(srcs.includes('/bandsprint-maskable-512-v3.png'));
-  assert.ok(!srcs.some((s: string) => s.startsWith('/pwa-')));
+  // Single manifest source: vite-plugin-pwa generates it from
+  // vite.config.ts; the hand-written public/ duplicate is gone.
+  assert.equal(fs.existsSync(path.join(repoRoot, 'public/manifest.webmanifest')), false);
+  assert.match(vite, /manifestFilename: 'manifest\.webmanifest'/);
+  assert.match(vite, /src: '\/bandsprint-512-v3\.png'/);
 
   const html = read('index.html');
   assert.match(html, /favicon\.svg\?v=3/);

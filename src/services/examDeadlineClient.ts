@@ -25,6 +25,13 @@
  *   verify-submission; lateness is judged by the server clock.
  *   Verification failure (offline) is reported as unverified, never
  *   silently treated as on-time.
+ * - Enforcement (reaudit 2027-01-01 P1-3): final submit AWAITS the
+ *   verdict for every entered stage before scoring/recording. A
+ *   server past-deadline / invalid / mismatched verdict rejects
+ *   that stage from strict scoring (band excluded, overall partial,
+ *   late flag recorded) — it is no longer advisory. Offline/no-token
+ *   stays the labelled unverified fallback and still scores, and
+ *   Practice never calls any of this.
  */
 import type { CdDeadlineGrant, CdStage } from '../lib/cdExamSession';
 
@@ -44,6 +51,7 @@ export interface ExamDeadlineVerdict {
     | 'owner_mismatch'
     | 'session_mismatch'
     | 'stage_mismatch'
+    | 'set_mismatch'
     | 'offline_unverified'
     | 'no_token';
   lateBySec: number | null;
@@ -238,7 +246,7 @@ export async function verifyStageSubmission(
     }
     const known = [
       'on_time', 'within_grace', 'past_deadline', 'invalid_token',
-      'owner_mismatch', 'session_mismatch', 'stage_mismatch',
+      'owner_mismatch', 'session_mismatch', 'stage_mismatch', 'set_mismatch',
     ] as const;
     const reason = (known as readonly string[]).includes(data.reason)
       ? (data.reason as ExamDeadlineVerdict['reason'])
@@ -261,4 +269,52 @@ export function deadlineSourceLabel(grant: ExamDeadlineGrant | null | undefined)
   return grant.source === 'server'
     ? 'Deadline: server-anchored'
     : 'Deadline: offline fallback (local clock, not server-verified)';
+}
+
+/**
+ * Enforcement decision for one stage verdict at submit/transition.
+ * - 'verified': server judged the stage on time (or within grace).
+ * - 'rejected-late': server judged it past deadline, or the token
+ *   was invalid/mismatched — the stage must not count as a strict
+ *   timed result.
+ * - 'unverified-offline': no server judgement was possible
+ *   (offline fallback / no token). The labelled fallback is
+ *   preserved: the stage scores, but never as server-verified.
+ */
+export type DeadlineEnforcement = 'verified' | 'rejected-late' | 'unverified-offline';
+
+export function deadlineEnforcement(
+  verdict: ExamDeadlineVerdict | null | undefined
+): DeadlineEnforcement {
+  if (!verdict || verdict.ok === null) return 'unverified-offline';
+  return verdict.ok ? 'verified' : 'rejected-late';
+}
+
+export interface DeadlineEnforcementSummary {
+  /** Stages the server rejected (late/invalid/mismatched). */
+  rejectedStages: CdStage[];
+  /** Stages scored under the labelled offline fallback. */
+  unverifiedStages: CdStage[];
+  /** Stages the server verified on time / within grace. */
+  verifiedStages: CdStage[];
+}
+
+export function summarizeDeadlineEnforcement(
+  verdicts: Partial<Record<CdStage, ExamDeadlineVerdict | null | undefined>>
+): DeadlineEnforcementSummary {
+  const summary: DeadlineEnforcementSummary = {
+    rejectedStages: [],
+    unverifiedStages: [],
+    verifiedStages: [],
+  };
+  for (const [stage, verdict] of Object.entries(verdicts) as Array<
+    [CdStage, ExamDeadlineVerdict | null | undefined]
+  >) {
+    if (!verdict) continue;
+    const decision = deadlineEnforcement(verdict);
+    if (decision === 'rejected-late') summary.rejectedStages.push(stage);
+    else if (decision === 'verified') summary.verifiedStages.push(stage);
+    else summary.unverifiedStages.push(stage);
+  }
+  return summary;
 }

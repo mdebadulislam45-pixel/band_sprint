@@ -260,7 +260,7 @@ export const CollocationLabPage: React.FC<CollocationLabPageProps> = ({ onBack, 
                       {item.phrase}
                     </h3>
                     <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400 font-bengali mt-0.5">
-                      বাংলা অর্থ: {item.meaning_bn}
+                      <span lang="bn">বাংলা অর্থ</span>: <span lang="bn">{item.meaning_bn}</span>
                     </div>
                   </div>
 

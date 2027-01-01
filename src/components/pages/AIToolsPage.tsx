@@ -799,7 +799,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
             title="Toggle optional Bangla learning notes"
           >
             <Languages className="w-4 h-4 text-amber-600" />
-            <span>বাংলা ব্যাখ্যা: {showBanglaHelp ? 'অন' : 'অফ'}</span>
+            <span><span lang="bn">বাংলা ব্যাখ্যা</span>: {showBanglaHelp ? <span lang="bn">অন</span> : <span lang="bn">অফ</span>}</span>
           </button>
 
           {activeView !== 'overview' && (
@@ -1210,7 +1210,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
               </p>
               {showBanglaHelp && (
                 <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300">
-                  💡 বাংলা নির্দেশিকা: {activeSpeakingPromptObj.banglaTip}
+                  💡 <span lang="bn">বাংলা নির্দেশিকা</span>: <span lang="bn">{activeSpeakingPromptObj.banglaTip}</span>
                 </div>
               )}
             </div>
@@ -1765,7 +1765,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                   </p>
                   {showBanglaHelp && (
                     <p className="text-emerald-900 dark:text-emerald-300 mt-1 italic">
-                      🇧🇩 বাংলা সারসংক্ষেপ: {readingExplanation.coreIdeaBangla}
+                      🇧🇩 <span lang="bn">বাংলা সারসংক্ষেপ</span>: <span lang="bn">{readingExplanation.coreIdeaBangla}</span>
                     </p>
                   )}
                 </div>
@@ -1779,7 +1779,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                       <div key={i} className="p-2.5 rounded-xl bg-white dark:bg-[#101B32] border border-emerald-100">
                         <span className="font-bold text-slate-900 dark:text-white">{v.term}</span>
                         <p className="text-[11px] text-slate-500 mt-0.5">{v.meaning}</p>
-                        {showBanglaHelp && <p className="text-[10px] text-emerald-700 mt-0.5">বাংলা: {v.bangla}</p>}
+                        {showBanglaHelp && <p className="text-[10px] text-emerald-700 mt-0.5"><span lang="bn">বাংলা</span>: <span lang="bn">{v.bangla}</span></p>}
                       </div>
                     ))}
                   </div>
@@ -1872,7 +1872,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
 
                 {showBanglaHelp && (
                   <p className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 leading-relaxed">
-                    🇧🇩 বাংলা ব্যাখ্যা: {questionExplanation.banglaExplanation}
+                    🇧🇩 <span lang="bn">বাংলা ব্যাখ্যা</span>: <span lang="bn">{questionExplanation.banglaExplanation}</span>
                   </p>
                 )}
 
@@ -1952,7 +1952,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
                         </p>
                         {showBanglaHelp && item.banglaMeaning && (
                           <p className="text-[11px] text-indigo-700 mt-0.5">
-                            বাংলা: {item.banglaMeaning}
+                            <span lang="bn">বাংলা</span>: <span lang="bn">{item.banglaMeaning}</span>
                           </p>
                         )}
                         <div className="text-[11px] text-indigo-600 dark:text-indigo-400 mt-1 font-medium">
@@ -2054,7 +2054,7 @@ export const AIToolsPage: React.FC<AIToolsPageProps> = ({
 
                 {showBanglaHelp && (
                   <p className="text-sky-900 dark:text-sky-200 italic">
-                    🇧🇩 পরামর্শ: {grammarResult.banglaTip}
+                    🇧🇩 <span lang="bn">পরামর্শ</span>: <span lang="bn">{grammarResult.banglaTip}</span>
                   </p>
                 )}
               </div>

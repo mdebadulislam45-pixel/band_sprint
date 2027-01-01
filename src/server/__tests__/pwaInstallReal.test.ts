@@ -20,10 +20,10 @@ describe('PWA install really installs',()=>{
  });
  it('manifest installable + related app detection',()=>{
   const v=read('vite.config.ts');
-  for(const k of ['related_applications','prefer_related_applications: false','pwa-maskable-512x512','display_override']) assert.ok(v.includes(k),k);
-  const m=JSON.parse(read('public/manifest.webmanifest'));
-  assert.equal(m.display,'standalone'); assert.ok(m.icons.some((i:any)=>i.sizes==='512x512'));
-  assert.equal(m.related_applications[0].platform,'webapp');
+  for(const k of ['related_applications','prefer_related_applications: false','bandsprint-maskable-512-v3.png','display_override']) assert.ok(v.includes(k),k);
+  // Generated manifest (vite.config.ts is the single source).
+  assert.match(v,/display: 'standalone'/); assert.match(v,/sizes: '512x512'/);
+  assert.match(v,/platform: 'webapp'/);
  });
  it('iOS honest manual steps, no fake install',()=>{
   const m=read('src/components/common/PWAInstallModal.tsx');

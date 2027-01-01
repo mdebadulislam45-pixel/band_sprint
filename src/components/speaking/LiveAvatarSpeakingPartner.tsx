@@ -2327,7 +2327,7 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
                     </p>
                     <p className="text-[11px] text-rose-800 dark:text-rose-300 leading-relaxed">
                       {turn.feedbackBn ||
-                        'পর্যাপ্ত শব্দ শনাক্ত করা যায়নি (কমপক্ষে ৫টি শব্দ প্রয়োজন)। অনুগ্রহ করে মাইক্রোফোন অন করে স্পষ্টভাবে কথা বলুন।'}
+                        <span lang="bn">পর্যাপ্ত শব্দ শনাক্ত করা যায়নি (কমপক্ষে ৫টি শব্দ প্রয়োজন)। অনুগ্রহ করে মাইক্রোফোন অন করে স্পষ্টভাবে কথা বলুন।</span>}
                     </p>
                     <div className="pt-1 flex justify-end">
                       <button
@@ -2426,7 +2426,7 @@ export const LiveAvatarSpeakingPartner: React.FC<LiveAvatarSpeakingPartnerProps>
                                 {err.explanationEn}
                               </p>
                               <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                                💡 {err.explanationBn}
+                                💡 <span lang="bn">{err.explanationBn}</span>
                               </p>
                             </div>
                           );

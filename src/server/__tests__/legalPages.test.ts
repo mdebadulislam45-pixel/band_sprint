@@ -11,7 +11,7 @@ test('public /privacy and /terms render pre-auth with shared modal content', () 
   const main = read('src/main.tsx');
   assert.match(main, /legalPath === '\/privacy'/);
   assert.match(main, /legalPath === '\/terms'/);
-  assert.match(main, /legalTab \? <LegalPage tab=\{legalTab\} \/> : <App \/>/);
+  assert.match(main, /legalTab \? \([\s\S]*?<Suspense fallback=\{null\}>[\s\S]*?<LegalPage tab=\{legalTab\} \/>[\s\S]*?\) : \([\s\S]*?<App \/>/); // legal chunk lazy, still pre-auth
   const modal = read('src/components/commercial/TermsAndPrivacyModal.tsx');
   const page = read('src/components/pages/LegalPage.tsx');
   assert.match(modal, /<LegalContent tab=\{activeTab\} \/>/);

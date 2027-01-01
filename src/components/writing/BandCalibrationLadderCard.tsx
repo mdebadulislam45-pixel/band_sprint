@@ -106,7 +106,7 @@ export const BandCalibrationLadderCard: React.FC = () => {
 
       <div className="text-xs space-y-0.5 pt-1">
         <div className="text-[#0E1F1E] dark:text-slate-200">{example.strictNoteEn}</div>
-        <div className="text-[#0F4C45] dark:text-[#6EE7B7] font-medium">{example.strictNoteBn}</div>
+        <div lang="bn" className="text-[#0F4C45] dark:text-[#6EE7B7] font-medium">{example.strictNoteBn}</div>
       </div>
     </section>
   );

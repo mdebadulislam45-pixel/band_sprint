@@ -150,7 +150,7 @@ export const MistakeVaultWidget: React.FC<MistakeVaultWidgetProps> = ({
               className="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] transition cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              <span>Load 5 Practice Traps (EN/বাংলা)</span>
+              <span>Load 5 Practice Traps (EN/<span lang="bn">বাংলা</span>)</span>
             </button>
           )}
         </div>

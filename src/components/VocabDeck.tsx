@@ -1526,12 +1526,12 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
             <div>
               <div className="inline-flex max-w-full items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-purple-50 border border-purple-200 text-purple-800 text-[11px] font-bold">
                 <span className="w-1.5 h-1.5 rounded-full bg-purple-600 animate-pulse"></span>
-                <span>শব্দ, বাক্যাংশ ও বাগধারা বাংলা অর্থসহ</span>
+                <span lang="bn">শব্দ, বাক্যাংশ ও বাগধারা বাংলা অর্থসহ</span>
               </div>
               <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-0.5 break-words">
                 Band 8+ Vocab, Collocations & Idioms
               </h2>
-              <p className="text-xs text-slate-500 max-w-xl">
+              <p lang="bn" className="text-xs text-slate-500 max-w-xl">
                 প্রতিটি শব্দ ও বাগধারার স্পষ্ট বাংলা অর্থ, ব্রিটিশ উচ্চারণ, পরীক্ষায় ব্যবহারের নিয়ম ও সাধারণ ভুলের সমাধান।
               </p>
             </div>
@@ -1571,7 +1571,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                 title="3D Flip Flashcards"
               >
                 <CreditCard className="w-3.5 h-3.5 text-purple-600" />
-                <span className="hidden sm:inline">ফ্ল্যাশ কার্ড</span>
+                <span lang="bn" className="hidden sm:inline">ফ্ল্যাশ কার্ড</span>
               </button>
 
               <button
@@ -1587,7 +1587,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                 title="Searchable App Library Grid"
               >
                 <Grid className="w-3.5 h-3.5 text-blue-600" />
-                <span className="hidden sm:inline">তালিকা ভিউ</span>
+                <span lang="bn" className="hidden sm:inline">তালিকা ভিউ</span>
               </button>
 
               <button
@@ -1599,7 +1599,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                 title="Saved Vocabulary Bangla-to-English Practice Quiz"
               >
                 <Bookmark className="w-3.5 h-3.5 text-amber-600 fill-amber-500" />
-                <span>সেভ করা কুইজ</span>
+                <span lang="bn">সেভ করা কুইজ</span>
               </button>
 
               <button
@@ -1615,7 +1615,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                 title="Interactive C1/C2 Vocabulary & Bangla Meaning Flashcard Quiz"
               >
                 <Award className={`w-3.5 h-3.5 ${viewMode === 'quiz' ? 'text-amber-300' : 'text-indigo-600'}`} />
-                <span>C1/C2 কুইজ (Quiz)</span>
+                <span>C1/C2 <span lang="bn">কুইজ</span> (Quiz)</span>
               </button>
             </div>
 
@@ -1625,7 +1625,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                 <CheckCircle2 className="w-4 h-4" />
               </div>
               <div className="text-left">
-                <div className="text-[9px] text-emerald-800 font-bold uppercase tracking-wider">মুখস্থ সম্পন্ন</div>
+                <div lang="bn" className="text-[9px] text-emerald-800 font-bold uppercase tracking-wider">মুখস্থ সম্পন্ন</div>
                 <div className="text-xs font-mono font-black text-emerald-950 break-words">
                   {vocabMasteredUnion.total} mastered (deck + Daily Sprint) · {masteredCount}/{cards.length} in deck
                 </div>
@@ -1737,8 +1737,8 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
         <div className="flex items-center gap-2 max-w-full overflow-x-auto snap-x pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pt-0.5">
           <span className="text-[11px] font-bold text-slate-500 whitespace-nowrap shrink-0 flex items-center gap-1 font-mono uppercase">
             <Sliders className="w-3.5 h-3.5 text-purple-600" />
-            লেভেল / Level:
-          </span>
+            <span><span lang="bn">লেভেল</span> / Level:
+          </span></span>
           <div className="flex items-center gap-1.5 shrink-0">
             {difficultyLevels.map((lvl) => {
               const isLvlActive = selectedLevel === lvl.id;
@@ -1782,8 +1782,8 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
         <div className="flex items-center gap-2 max-w-full overflow-x-auto snap-x pb-1 pt-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <span className="text-[11px] font-bold text-slate-500 whitespace-nowrap shrink-0 flex items-center gap-1 font-mono uppercase">
             <Filter className="w-3.5 h-3.5 text-blue-600" />
-            বিষয় / Topic:
-          </span>
+            <span><span lang="bn">বিষয়</span> / Topic:
+          </span></span>
           <div className="flex items-center gap-1.5 shrink-0">
             {topics.map((t) => {
               const isTopicActive = selectedTopic === t;
@@ -1813,13 +1813,13 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
         <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-500 gap-2 flex-wrap">
           <div className="flex items-center gap-2 flex-wrap min-w-0">
             <span className="font-bold text-slate-800">
-              {filteredCards.length} টি আইটেম পাওয়া গেছে
+              {filteredCards.length} <span lang="bn">টি আইটেম পাওয়া গেছে</span>
             </span>
             {hasActiveFilters && (
               <div className="flex items-center gap-1.5 flex-wrap">
                 {searchQuery && (
                   <span className="px-2 py-0.5 bg-purple-50 text-purple-700 rounded-md text-[10px] font-mono border border-purple-200 flex items-center gap-1">
-                    খুঁজছেন: "{searchQuery}"
+                    <span><span lang="bn">খুঁজছেন</span>: "</span>{searchQuery}"
                     <button onClick={() => setSearchQuery('')} className="hover:text-purple-900">
                       <X className="w-2.5 h-2.5" />
                     </button>
@@ -1827,7 +1827,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                 )}
                 {selectedCategory !== 'all' && (
                   <span className="px-2 py-0.5 bg-blue-50 text-blue-700 rounded-md text-[10px] font-mono border border-blue-200 flex items-center gap-1">
-                    ক্যাটাগরি: {selectedCategory}
+                    <span><span lang="bn">ক্যাটাগরি</span>: </span>{selectedCategory}
                     <button onClick={() => setSelectedCategory('all')} className="hover:text-blue-900">
                       <X className="w-2.5 h-2.5" />
                     </button>
@@ -1835,7 +1835,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                 )}
                 {selectedLevel !== 'all' && (
                   <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-md text-[10px] font-mono border border-emerald-200 flex items-center gap-1">
-                    লেভেল: {selectedLevel}
+                    <span><span lang="bn">লেভেল</span>: </span>{selectedLevel}
                     <button onClick={() => setSelectedLevel('all')} className="hover:text-emerald-900">
                       <X className="w-2.5 h-2.5" />
                     </button>
@@ -1843,7 +1843,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                 )}
                 {selectedTopic !== 'All' && (
                   <span className="px-2 py-0.5 bg-amber-50 text-amber-800 rounded-md text-[10px] font-mono border border-amber-200 flex items-center gap-1">
-                    বিষয়: {selectedTopic}
+                    <span><span lang="bn">বিষয়</span>: </span>{selectedTopic}
                     <button onClick={() => setSelectedTopic('All')} className="hover:text-amber-950">
                       <X className="w-2.5 h-2.5" />
                     </button>
@@ -1859,7 +1859,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
               className="text-xs text-rose-600 hover:text-rose-800 font-bold flex items-center gap-1 transition shrink-0 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200"
             >
               <RotateCcw className="w-3 h-3" />
-              <span>ফিল্টার রিসেট</span>
+              <span lang="bn">ফিল্টার রিসেট</span>
             </button>
           )}
         </div>
@@ -1903,11 +1903,11 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
           <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center mx-auto">
             <Search className="w-7 h-7 text-amber-500" />
           </div>
-          <h3 className="text-lg font-bold text-slate-900">কোনো ফলাফল পাওয়া যায়নি</h3>
+          <h3 lang="bn" className="text-lg font-bold text-slate-900">কোনো ফলাফল পাওয়া যায়নি</h3>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            আপনার নির্বাচিত ফিল্টার বা অনুসন্ধানের ("{searchQuery || selectedTopic || selectedLevel}") সাথে মেলে এমন কোনো শব্দ বা বাগধারা পাওয়া যায়নি।
+            <span lang="bn">আপনার নির্বাচিত ফিল্টার বা অনুসন্ধানের</span> ("{searchQuery || selectedTopic || selectedLevel}") <span lang="bn">সাথে মেলে এমন কোনো শব্দ বা বাগধারা পাওয়া যায়নি</span>।
           </p>
-          <button
+          <button lang="bn"
             onClick={handleResetFilters}
             className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs transition shadow-sm inline-flex items-center gap-1.5"
           >
@@ -1957,17 +1957,17 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                       {activeCard.category === 'idiom' ? (
                         <>
                           <Lightbulb className="w-3 h-3 text-purple-700" />
-                          <span>বাগধারা (Idiom)</span>
+                          <span><span lang="bn">বাগধারা</span> (Idiom)</span>
                         </>
                       ) : activeCard.category === 'phrase' ? (
                         <>
                           <Sparkles className="w-3 h-3 text-blue-700" />
-                          <span>একাডেমিক বাক্যাংশ</span>
+                          <span lang="bn">একাডেমিক বাক্যাংশ</span>
                         </>
                       ) : (
                         <>
                           <BookOpen className="w-3 h-3 text-emerald-700" />
-                          <span>উচ্চমানের শব্দ</span>
+                          <span lang="bn">উচ্চমানের শব্দ</span>
                         </>
                       )}
                     </span>
@@ -2071,19 +2071,19 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                   {/* Bangla Phonetic Pronunciation */}
                   {activeCard.banglaPronunciation && (
                     <div className="text-xs font-mono text-purple-700 font-semibold">
-                      উচ্চারণ: [{activeCard.banglaPronunciation}]
+                      <span lang="bn">উচ্চারণ</span>: [<span lang="bn">{activeCard.banglaPronunciation}</span>]
                     </div>
                   )}
 
                   {/* PROMINENT BANGLA MEANING CALLOUT BADGE */}
                   <div className="inline-block px-4 py-2.5 rounded-2xl bg-amber-50/90 border border-amber-300 text-amber-950 font-bold text-sm sm:text-base shadow-xs max-w-lg">
-                    <span className="text-amber-800 text-xs mr-1 font-mono uppercase font-bold">বাংলা অর্থ:</span>
-                    <span className="text-slate-900 font-extrabold">{activeCard.banglaMeaning}</span>
+                    <span lang="bn" className="text-amber-800 text-xs mr-1 font-mono uppercase font-bold">বাংলা অর্থ:</span>
+                    <span lang="bn" className="text-slate-900 font-extrabold">{activeCard.banglaMeaning}</span>
                   </div>
 
                   {activeCard.beginnerPhrase && (
                     <p className="text-xs text-slate-400">
-                      সাধারণ শব্দের উন্নত বিকল্প: <span className="font-semibold text-rose-600 line-through">"{activeCard.beginnerPhrase}"</span>
+                      <span lang="bn">সাধারণ শব্দের উন্নত বিকল্প</span>: <span className="font-semibold text-rose-600 line-through">"{activeCard.beginnerPhrase}"</span>
                     </p>
                   )}
                 </div>
@@ -2091,9 +2091,9 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                 {/* Card Bottom hint */}
                 <div className="flex items-center justify-between text-xs text-slate-400 border-t border-slate-100 pt-3">
                   <span className="font-mono">
-                    কার্ড {currentIndex + 1} / {filteredCards.length}
+                    <span lang="bn">কার্ড</span> {currentIndex + 1} / {filteredCards.length}
                   </span>
-                  <span className="flex items-center gap-1.5 font-bold text-purple-700">
+                  <span lang="bn" className="flex items-center gap-1.5 font-bold text-purple-700">
                     <RotateCw className="w-3.5 h-3.5" /> উল্টে অর্থ ও উদাহরণ দেখতে ক্লিক করুন
                   </span>
                 </div>
@@ -2146,18 +2146,18 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                   {/* Bangla Meaning Callout */}
                   <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-slate-900 text-xs sm:text-sm font-medium space-y-1 shadow-2xs">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-amber-900 text-[11px] uppercase font-mono">
+                      <span lang="bn" className="font-bold text-amber-900 text-[11px] uppercase font-mono">
                         বাংলা অর্থ ও ব্যবহারের নিয়ম:
                       </span>
                       {activeCard.banglaPronunciation && (
                         <span className="text-[10px] text-purple-700 font-mono font-semibold">
-                          [{activeCard.banglaPronunciation}]
+                          [<span lang="bn">{activeCard.banglaPronunciation}</span>]
                         </span>
                       )}
                     </div>
-                    <div className="font-extrabold text-slate-900 text-sm sm:text-base">{activeCard.banglaMeaning}</div>
+                    <div lang="bn" className="font-extrabold text-slate-900 text-sm sm:text-base">{activeCard.banglaMeaning}</div>
                     {activeCard.banglaExplanation && (
-                      <p className="text-[11px] text-slate-700 leading-relaxed pt-0.5">
+                      <p lang="bn" className="text-[11px] text-slate-700 leading-relaxed pt-0.5">
                         {activeCard.banglaExplanation}
                       </p>
                     )}
@@ -2219,7 +2219,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                   {/* Common Mistakes & Warnings */}
                   {activeCard.commonMistakes && (
                     <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-800 leading-snug">
-                      <strong className="text-rose-900 font-bold">⚠️ সতর্কতা / Warning:</strong> {activeCard.commonMistakes}
+                      <strong className="text-rose-900 font-bold">⚠️ <span lang="bn">সতর্কতা</span> / Warning:</strong> {activeCard.commonMistakes}
                     </div>
                   )}
 
@@ -2235,8 +2235,8 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                 <div className="flex items-center justify-between text-xs text-slate-400 border-t border-indigo-100 pt-3">
                   <span className="text-slate-500 font-medium">Topic: {activeCard.topic}</span>
                   <span className="flex items-center gap-1 font-bold text-indigo-700 hover:text-indigo-900">
-                    <RotateCw className="w-3.5 h-3.5" /> উল্টাতে ক্লিক করুন (Flip Back)
-                  </span>
+                    <RotateCw className="w-3.5 h-3.5" /> <span><span lang="bn">উল্টাতে ক্লিক করুন</span> (Flip Back)
+                  </span></span>
                 </div>
               </div>
             </div>
@@ -2248,8 +2248,8 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
               onClick={prevCard}
               className="px-4 sm:px-5 py-2.5 rounded-2xl bg-white border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50 flex items-center gap-1.5 transition shadow-xs active:scale-95 min-h-[44px] cursor-pointer"
             >
-              <ChevronLeft className="w-4 h-4" /> আগের কার্ড (Previous)
-            </button>
+              <ChevronLeft className="w-4 h-4" /> <span><span lang="bn">আগের কার্ড</span> (Previous)
+            </span></button>
 
             <button
               type="button"
@@ -2260,14 +2260,14 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
               className="px-3.5 py-2 rounded-2xl bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 font-bold text-xs font-bengali flex items-center gap-1.5 transition shadow-xs active:scale-95 min-h-[44px] cursor-pointer"
             >
               <BookOpen className="w-4 h-4 text-purple-700" />
-              <span>বিস্তারিত বিবরণ ও নিয়মাবলী</span>
+              <span lang="bn">বিস্তারিত বিবরণ ও নিয়মাবলী</span>
             </button>
 
             <button
               onClick={nextCard}
               className="px-5 sm:px-6 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-xs active:scale-95 min-h-[44px] cursor-pointer"
             >
-              পরবর্তী কার্ড (Next) <ChevronRight className="w-4 h-4" />
+              <span><span lang="bn">পরবর্তী কার্ড</span> (Next) </span><ChevronRight className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -2314,10 +2314,10 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                         }`}
                       >
                         {card.category === 'idiom'
-                          ? 'বাগধারা'
+                          ? <span lang="bn">বাগধারা</span>
                           : card.category === 'phrase'
-                          ? 'বাক্যাংশ'
-                          : 'শব্দ'}
+                          ? <span lang="bn">বাক্যাংশ</span>
+                          : <span lang="bn">শব্দ</span>}
                       </span>
                       <span className="text-[10px] font-mono text-slate-400">{card.topic}</span>
                     </div>
@@ -2393,16 +2393,16 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
               {/* Bangla Meaning Box */}
               <div className="p-3 rounded-2xl bg-amber-50/80 border border-amber-200/90 text-xs text-amber-950 space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="font-extrabold text-amber-900">বাংলা অর্থ:</span>
+                  <span lang="bn" className="font-extrabold text-amber-900">বাংলা অর্থ:</span>
                   {card.banglaPronunciation && (
                     <span className="text-[10px] text-purple-700 font-mono font-semibold">
-                      [{card.banglaPronunciation}]
+                      [<span lang="bn">{card.banglaPronunciation}</span>]
                     </span>
                   )}
                 </div>
-                <div className="font-bold text-slate-900 text-xs sm:text-sm">{card.banglaMeaning}</div>
+                <div lang="bn" className="font-bold text-slate-900 text-xs sm:text-sm">{card.banglaMeaning}</div>
                 {card.banglaExplanation && (
-                  <p className="text-[11px] text-slate-600 pt-0.5">{card.banglaExplanation}</p>
+                  <p lang="bn" className="text-[11px] text-slate-600 pt-0.5">{card.banglaExplanation}</p>
                 )}
               </div>
 
@@ -2432,7 +2432,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                 {/* Common Mistakes & Warnings */}
                 {card.commonMistakes && (
                   <div className="p-2 rounded-xl bg-rose-50 border border-rose-200 text-[10px] text-rose-800 leading-snug">
-                    <strong className="font-bold">⚠️ সতর্কতা / Warning:</strong> {card.commonMistakes}
+                    <strong className="font-bold">⚠️ <span lang="bn">সতর্কতা</span> / Warning:</strong> {card.commonMistakes}
                   </div>
                 )}
 
@@ -2449,7 +2449,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                 <div className="text-[10px] text-slate-400">
                   {card.beginnerPhrase ? (
                     <span>
-                      বিকল্প: <span className="line-through text-rose-600">"{card.beginnerPhrase}"</span>
+                      <span lang="bn">বিকল্প</span>: <span className="line-through text-rose-600">"{card.beginnerPhrase}"</span>
                     </span>
                   ) : (
                     <span>CEFR {card.cefr || 'B2'}</span>
@@ -2465,7 +2465,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                   className="px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 text-xs font-bold font-bengali flex items-center gap-1.5 transition active:scale-95 cursor-pointer shadow-2xs shrink-0"
                 >
                   <BookOpen className="w-3.5 h-3.5 text-purple-700" />
-                  <span>বিস্তারিত ও উচ্চারণ →</span>
+                  <span lang="bn">বিস্তারিত ও উচ্চারণ →</span>
                 </button>
               </div>
             </div>
@@ -2507,8 +2507,8 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
       {/* Empty Search State */}
       {filteredCards.length === 0 && viewMode !== 'quiz' && (
         <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center text-slate-400 space-y-3">
-          <p className="text-sm font-semibold">কোনো শব্দ, বাক্যাংশ বা বাগধারা খুঁজে পাওয়া যায়নি।</p>
-          <button
+          <p lang="bn" className="text-sm font-semibold">কোনো শব্দ, বাক্যাংশ বা বাগধারা খুঁজে পাওয়া যায়নি।</p>
+          <button lang="bn"
             onClick={() => {
               setSelectedCategory('all');
               setSelectedTopic('All');
@@ -2543,10 +2543,10 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-mono font-semibold">
                   {selectedDetailCard.category === 'idiom'
-                    ? 'বাগধারা / Idiom'
+                    ? <><span lang="bn">বাগধারা</span>{" / Idiom"}</>
                     : selectedDetailCard.category === 'phrase'
-                    ? 'বাক্যাংশ / Collocation'
-                    : 'উচ্চমানের শব্দ / Vocabulary'}
+                    ? <><span lang="bn">বাক্যাংশ</span>{" / Collocation"}</>
+                    : <><span lang="bn">উচ্চমানের শব্দ</span>{" / Vocabulary"}</>}
                 </span>
                 <span className="text-xs text-slate-400 font-medium">
                   {selectedDetailCard.topic}
@@ -2614,8 +2614,8 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
               {/* Bangla Pronunciation pill */}
               {selectedDetailCard.banglaPronunciation && (
                 <div className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-purple-50 text-purple-800 text-xs font-semibold border border-purple-200 font-bengali">
-                  <span>উচ্চারণ:</span>
-                  <span className="font-bold">[{selectedDetailCard.banglaPronunciation}]</span>
+                  <span lang="bn">উচ্চারণ:</span>
+                  <span className="font-bold">[<span lang="bn">{selectedDetailCard.banglaPronunciation}</span>]</span>
                 </div>
               )}
 
@@ -2646,14 +2646,14 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
               {/* Highlighted Bangla Meaning Box */}
               <div className="p-4 rounded-2xl bg-amber-50/90 border-2 border-amber-300 text-slate-900 shadow-2xs space-y-1.5">
                 <div className="font-mono text-[11px] uppercase font-bold text-amber-900 flex items-center justify-between">
-                  <span>বাংলা অর্থ ও ব্যাখ্যা:</span>
-                  <span className="text-[10px] text-amber-700 font-sans">সহজ ভাষায়</span>
+                  <span lang="bn">বাংলা অর্থ ও ব্যাখ্যা:</span>
+                  <span lang="bn" className="text-[10px] text-amber-700 font-sans">সহজ ভাষায়</span>
                 </div>
-                <div className="font-bengali text-base sm:text-lg font-bold text-slate-950 leading-relaxed">
+                <div lang="bn" className="font-bengali text-base sm:text-lg font-bold text-slate-950 leading-relaxed">
                   {selectedDetailCard.banglaMeaning}
                 </div>
                 {selectedDetailCard.banglaExplanation && (
-                  <p className="font-bengali text-xs sm:text-sm text-slate-800 leading-relaxed pt-1 border-t border-amber-200/80">
+                  <p lang="bn" className="font-bengali text-xs sm:text-sm text-slate-800 leading-relaxed pt-1 border-t border-amber-200/80">
                     {selectedDetailCard.banglaExplanation}
                   </p>
                 )}
@@ -2681,7 +2681,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                     className="text-blue-700 hover:text-blue-900 text-xs font-bold flex items-center gap-1 cursor-pointer"
                   >
                     <Volume2 className="w-3.5 h-3.5" />
-                    <span>শুনুন (Listen)</span>
+                    <span><span lang="bn">শুনুন</span> (Listen)</span>
                   </button>
                 </div>
                 <p className="text-slate-800 italic font-serif leading-relaxed text-xs sm:text-sm">
@@ -2693,7 +2693,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
               {selectedDetailCard.beginnerPhrase && (
                 <div className="p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200 text-emerald-950 text-xs space-y-0.5">
                   <div className="font-bold text-[10px] uppercase font-mono text-emerald-800">
-                    🎯 সাধারণ শব্দের উন্নত Band 8+ বিকল্প:
+                    🎯 <span lang="bn">সাধারণ শব্দের উন্নত</span> Band 8+ <span lang="bn">বিকল্প</span>:
                   </div>
                   <div className="flex items-center gap-2 pt-0.5">
                     <span className="line-through text-rose-600 font-medium">"{selectedDetailCard.beginnerPhrase}"</span>
@@ -2726,7 +2726,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
               {selectedDetailCard.ieltsUsage && (
                 <div className="p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-950 font-bengali text-xs leading-relaxed">
                   <strong className="text-indigo-800 font-bold block mb-0.5 font-sans text-[11px] uppercase font-mono">
-                    🎯 IELTS Band 8+ পরীক্ষায় ব্যবহারের পরামর্শ:
+                    🎯 IELTS Band 8+ <span lang="bn">পরীক্ষায় ব্যবহারের পরামর্শ</span>:
                   </strong>
                   {selectedDetailCard.ieltsUsage}
                 </div>
@@ -2735,7 +2735,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
               {/* Warnings / Common Mistakes */}
               {selectedDetailCard.commonMistakes && (
                 <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-950 font-bengali text-xs leading-relaxed">
-                  <strong className="text-rose-800 font-bold block mb-0.5 font-sans text-[11px] uppercase font-mono">
+                  <strong lang="bn" className="text-rose-800 font-bold block mb-0.5 font-sans text-[11px] uppercase font-mono">
                     ⚠️ পরীক্ষার্থীদের সাধারণ ভুল ও সতর্কতা:
                   </strong>
                   {selectedDetailCard.commonMistakes}
@@ -2748,7 +2748,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                   {selectedDetailCard.synonyms && selectedDetailCard.synonyms.length > 0 && (
                     <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
                       <span className="font-bold text-emerald-700 block mb-0.5 text-[10px] font-mono uppercase">
-                        Synonyms (সমার্থক শব্দ):
+                        Synonyms (<span lang="bn">সমার্থক শব্দ</span>):
                       </span>
                       <span className="text-slate-800">{selectedDetailCard.synonyms.join(', ')}</span>
                     </div>
@@ -2756,7 +2756,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                   {selectedDetailCard.antonyms && selectedDetailCard.antonyms.length > 0 && (
                     <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
                       <span className="font-bold text-rose-700 block mb-0.5 text-[10px] font-mono uppercase">
-                        Antonyms (বিপরীত শব্দ):
+                        Antonyms (<span lang="bn">বিপরীত শব্দ</span>):
                       </span>
                       <span className="text-slate-800">{selectedDetailCard.antonyms.join(', ')}</span>
                     </div>
@@ -2777,7 +2777,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                 }`}
               >
                 <CheckCircle2 className={`w-4 h-4 ${selectedDetailCard.mastered ? 'text-emerald-600' : 'text-slate-400'}`} />
-                <span>{selectedDetailCard.mastered ? 'মুখস্থ সম্পন্ন (Mastered)' : 'মার্ক করুন (Mark Mastered)'}</span>
+                <span>{selectedDetailCard.mastered ? <><span lang="bn">মুখস্থ সম্পন্ন</span>{" (Mastered)"}</> : <><span lang="bn">মার্ক করুন</span>{" (Mark Mastered)"}</>}</span>
               </button>
 
               <button
@@ -2785,7 +2785,7 @@ export const VocabDeck: React.FC<VocabDeckProps> = ({ onShowToast }) => {
                 onClick={() => setSelectedDetailCard(null)}
                 className="px-5 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs transition active:scale-95 cursor-pointer"
               >
-                বন্ধ করুন (Close)
+                <span lang="bn">বন্ধ করুন</span> (Close)
               </button>
             </div>
           </div>

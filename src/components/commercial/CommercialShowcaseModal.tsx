@@ -13,6 +13,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { soundManager } from '../../utils/audioEffects';
+import { useModalDialog } from '../common/useModalDialog';
 
 interface CommercialShowcaseModalProps {
   isOpen: boolean;
@@ -25,10 +26,15 @@ export const CommercialShowcaseModal: React.FC<CommercialShowcaseModalProps> = (
   onClose,
   onNavigateToPractice
 }) => {
+  // Escape, focus trap, initial + return focus, scroll lock.
+  const dialogRef = useModalDialog({ isOpen, onClose });
+
   if (!isOpen) return null;
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-labelledby="commercial-showcase-title"

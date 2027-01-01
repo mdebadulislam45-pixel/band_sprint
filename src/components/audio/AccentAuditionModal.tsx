@@ -20,6 +20,7 @@ import { useLexicalVoice } from '../vocab/useLexicalVoice';
 import { FAST_VOICE_SYNTHESIS_DEADLINE_MS } from '../../services/ttsClient';
 import { audioService } from '../../services/audioService';
 import { classifyVoiceLabel } from '../../utils/listeningCaptions';
+import { useModalDialog } from '../common/useModalDialog';
 
 interface AccentAuditionModalProps {
   isOpen: boolean;
@@ -60,6 +61,13 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
   // This modal stays mounted with isOpen toggled by the parent, so the
   // unmount cleanup never runs on close: stop the audition explicitly
   // or it keeps talking behind the closed modal.
+  // Escape, focus trap, initial + return focus, scroll lock. Escape
+  // stops the audition first, matching backdrop/close-button behaviour.
+  const dialogRef = useModalDialog({
+    isOpen,
+    onClose: () => { voice.stop(); onClose(); },
+  });
+
   useEffect(() => {
     if (!isOpen) voice.stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -138,6 +146,8 @@ export const AccentAuditionModal: React.FC<AccentAuditionModalProps> = ({
             onClose();
           }
         }}
+        ref={dialogRef}
+        tabIndex={-1}
         className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[#0E1F1E]/75 backdrop-blur-sm"
         role="dialog"
         aria-modal="true"

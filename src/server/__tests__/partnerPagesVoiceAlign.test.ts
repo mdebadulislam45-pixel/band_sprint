@@ -58,10 +58,13 @@ describe('partner selection and call are separate pages', () => {
 
 describe('voice preview matches the actual live voice', () => {
   it('every partner preview speaker uses the same Gemini voice as the live call', () => {
+    // Partner speakerIds resolve in the server character registry
+    // (legacy speaker_* ids), not the client voice_v2 studio roster.
+    const server = read('server.ts');
     for (const p of SPEAKING_PARTNERS) {
-      const studio = PROFESSIONAL_STUDIO_VOICES.find((v: any) => v.speakerId === p.speakerId);
-      assert.ok(studio, `${p.id} speaker ${p.speakerId} in studio registry`);
-      assert.equal((studio as any).geminiVoice, p.liveVoice,
+      const m = server.match(new RegExp(`id: '${p.speakerId}',[\\s\\S]{0,900}?voiceName: '([A-Za-z]+)'`));
+      assert.ok(m, `${p.id} speaker ${p.speakerId} in server registry`);
+      assert.equal(m[1], p.liveVoice,
         `${p.id} preview voice must equal live voice ${p.liveVoice}`);
     }
   });

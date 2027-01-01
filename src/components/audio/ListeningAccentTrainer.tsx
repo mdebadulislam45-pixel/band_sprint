@@ -206,11 +206,11 @@ export const ListeningAccentTrainer: React.FC<ListeningAccentTrainerProps> = ({
             {item.word}
           </span>
           <span className="text-xs font-semibold text-[#566664] dark:text-slate-400">
-            ({item.meaningBn})
+            (<span lang="bn">{item.meaningBn}</span>)
           </span>
         </div>
         <p className="text-xs text-[#0E1F1E] dark:text-slate-200">{item.noteEn}</p>
-        <p className="text-[11px] text-[#566664] dark:text-slate-400">{item.noteBn}</p>
+        <p lang="bn" className="text-[11px] text-[#566664] dark:text-slate-400">{item.noteBn}</p>
       </div>
 
       {/* 4 Accent Cards */}

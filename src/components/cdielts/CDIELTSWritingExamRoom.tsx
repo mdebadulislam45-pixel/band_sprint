@@ -3036,7 +3036,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                     {diagnosticResult.feedbackEn ||
                       `Submission Too Short for Assessment (${diagnosticResult.wordCount} words written). Academic essays require sustained argument development to evaluate.`}
                   </p>
-                  <p className="text-xs font-medium text-rose-800 dark:text-rose-300 leading-relaxed pt-2 border-t border-rose-200/70 dark:border-rose-800/50">
+                  <p lang="bn" className="text-xs font-medium text-rose-800 dark:text-rose-300 leading-relaxed pt-2 border-t border-rose-200/70 dark:border-rose-800/50">
                     {diagnosticResult.feedbackBn ||
                       'প্রয়োজনীয় ন্যূনতম শব্দসংখ্যা পূরণ হয়নি। মূল্যায়ন পেতে পর্যাপ্ত বাক্য লিখুন।'}
                   </p>
@@ -3562,7 +3562,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                     </div>
                   </div>
 
-                  {/* Right 5 Cols: Interactive Sentence Explanation Drawer with [🇬🇧 English | 🇧🇩 বাংলা] Toggle */}
+                  {/* Right 5 Cols: Interactive Sentence Explanation Drawer with [🇬🇧 English | 🇧🇩 <span lang="bn">বাংলা</span>] Toggle */}
                   <div className="lg:col-span-5 bg-white dark:bg-slate-800/90 rounded-2xl border border-slate-200 dark:border-slate-700 p-5 shadow-md space-y-4 sticky top-0">
                     {activeAnnotation && activeAnnotation.category !== 'clean' ? (
                       <>
@@ -3648,7 +3648,7 @@ export const CDIELTSWritingExamRoom: React.FC<WritingExamRoomProps> = ({
                         {/* Examiner Rationale (English / বাংলা) */}
                         <div className="space-y-1.5">
                           <div className="text-[11px] font-mono font-bold uppercase text-blue-600 dark:text-blue-400">
-                            3. Examiner Rationale ({rationaleLang === 'en' ? 'English Breakdown' : 'বাংলা ব্যাখ্যা'}):
+                            3. Examiner Rationale ({rationaleLang === 'en' ? 'English Breakdown' : <span lang="bn">বাংলা ব্যাখ্যা</span>}):
                           </div>
                           <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs leading-relaxed text-slate-700 dark:text-slate-200">
                             {rationaleLang === 'bn'
