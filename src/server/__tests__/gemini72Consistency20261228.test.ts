@@ -78,11 +78,11 @@ describe('Gemini 7.2 consistency', () => {
   });
 
   it('daily counts: SSOT totals match pools and labels', () => {
-    assert.equal(DAILY_QUOTA_COUNTS.standard.total, 96);
-    assert.equal(DAILY_QUOTA_COUNTS.light.total, 54);
-    assert.equal(dailyQuotaLabel('standard'), '20/10/10/40/6/10');
+    assert.equal(DAILY_QUOTA_COUNTS.standard.total, 106);
+    assert.equal(DAILY_QUOTA_COUNTS.light.total, 64);
+    assert.equal(dailyQuotaLabel('standard'), '20/10/10/40/6/10/10');
     const pools = getRotatedDailySprintPools('light', '2026-12-28', 0, { userId: null });
-    assert.equal(pools.vocabulary.length + pools.idioms.length + pools.phrases.length + pools.spelling.length + pools.grammar.length + pools.synonyms.length, 54);
+    assert.equal(pools.vocabulary.length + pools.idioms.length + pools.phrases.length + pools.spelling.length + pools.grammar.length + pools.synonyms.length + pools.sentenceStructures.length, 64);
     assert.doesNotMatch(read('src/components/daily/PomodoroDailySprintHub.tsx'), /30–50 range|20\/10\/10\/40\)/);
     assert.doesNotMatch(read('src/utils/smartSprintBrief.ts'), /\? 86 : 44/);
   });

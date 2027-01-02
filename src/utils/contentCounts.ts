@@ -38,3 +38,8 @@ export const LISTENING_SPELLING_COUNT = 918;
 /** Synonym groups shipped (IELTS_SYNONYM_GROUPS in data/synonymBank,
  *  asserted equal in synonymBank20270102.test.ts). */
 export const SYNONYM_GROUP_COUNT = 620;
+
+/** Sentence-structure patterns shipped (SENTENCE_STRUCTURE_BANK in
+ *  data/sentenceStructureBank, asserted equal in
+ *  sentenceStructures20270102.test.ts). */
+export const SENTENCE_STRUCTURE_COUNT = 440;

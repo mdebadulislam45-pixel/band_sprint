@@ -170,6 +170,7 @@ const VocabDeck = lazyWithRetry(() => import('./components/VocabDeck').then(m =>
 const UsefulPhrasesPage = lazyWithRetry(() => import('./components/pages/UsefulPhrasesPage').then(m => ({ default: m.UsefulPhrasesPage })));
 const IdiomLabPage = lazyWithRetry(() => import('./components/pages/IdiomLabPage').then(m => ({ default: m.IdiomLabPage })));
 const SynonymLabPage = lazyWithRetry(() => import('./components/pages/SynonymLabPage').then(m => ({ default: m.SynonymLabPage })));
+const SentenceStructureLabPage = lazyWithRetry(() => import('./components/pages/SentenceStructureLabPage').then(m => ({ default: m.SentenceStructureLabPage })));
 const CollocationLabPage = lazyWithRetry(() => import('./components/pages/CollocationLabPage').then(m => ({ default: m.CollocationLabPage })));
 const GrammarLabPage = lazyWithRetry(() => import('./components/pages/GrammarLabPage').then(m => ({ default: m.GrammarLabPage })));
 const SpellingLabPage = lazyWithRetry(() => import('./components/pages/SpellingLabPage').then(m => ({ default: m.SpellingLabPage })));
@@ -1200,6 +1201,8 @@ function AppContent() {
         return <IdiomLabPage onBack={goBack} onShowToast={showToast} />;
       case '/learn/synonyms':
         return <SynonymLabPage onBack={goBack} onShowToast={showToast} />;
+      case '/learn/sentence-structures':
+        return <SentenceStructureLabPage onBack={goBack} onShowToast={showToast} />;
       case '/learn/collocations':
         return <CollocationLabPage onBack={goBack} onShowToast={showToast} />;
       case '/learn/grammar':

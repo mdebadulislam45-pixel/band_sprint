@@ -26,6 +26,7 @@ import {
 } from '../data/lexicalExpansion';
 import { getAnchoredDailyRotationSlice, getDailyRotationSlice, getDhakaDateKey, RotationAnchor } from './dailySprintRotation';
 import { IELTS_SYNONYM_GROUPS, SynonymGroup } from '../data/synonymBank';
+import { SENTENCE_STRUCTURE_BANK, SentenceStructurePattern } from '../data/sentenceStructureBank';
 export { computeSmartSprintBrief } from './smartSprintBrief';
 export type { SmartSprintBrief, SmartSprintTabId } from './smartSprintBrief';
 import { C1_IDIOMS_AND_PHRASES } from '../data/c1IdiomsAndPhrasesData';
@@ -38,8 +39,9 @@ import { getMistakes } from './vaultStorage';
 import {
   dailyQuotaCounts,
   DailySprintProgressState,
+  legacySentenceStructureRotationAnchor,
   legacySynonymRotationAnchor,
-  sanitizeSynonymDailyCount,
+  SentenceStructureDailyCount,
   SynonymDailyCount,
   getTodayDateKey,
   isReviewItemDueToday
@@ -62,6 +64,7 @@ export interface DailySprintRotatedPools {
   spelling: DailySprintSpellingItem[];
   grammar: DailySprintGrammarRule[];
   synonyms: SynonymGroup[];
+  sentenceStructures: SentenceStructurePattern[];
   speakingCards: DailySpeakingConfidenceCard[];
   adaptivePath: AdaptivePathSummary;
 }
@@ -400,15 +403,19 @@ export function getRotatedDailySprintPools(
     /** Learner-chosen synonyms/day (default 10) + its stream anchor. */
     synonymDailyCount?: SynonymDailyCount;
     synonymRotationAnchor?: RotationAnchor;
+    /** Learner-chosen sentence structures/day (default 10) + its stream anchor. */
+    sentenceStructureDailyCount?: SentenceStructureDailyCount;
+    sentenceStructureRotationAnchor?: RotationAnchor;
   }
 ): DailySprintRotatedPools {
-  const quota = dailyQuotaCounts(quotaTier, adaptiveOptions?.synonymDailyCount);
+  const quota = dailyQuotaCounts(quotaTier, adaptiveOptions?.synonymDailyCount, adaptiveOptions?.sentenceStructureDailyCount);
   const vocabCount = quota.vocabulary;
   const idiomCount = quota.idioms;
   const phraseCount = quota.phrases;
   const spellingCount = quota.spelling;
   const grammarCount = quota.grammar;
   const synonymCount = quota.synonyms;
+  const sentenceStructureCount = quota.sentenceStructures;
 
   const userId = adaptiveOptions?.userId ?? null;
   const dayOffset = Math.max(0, Math.trunc(manualCycleOffset));
@@ -486,6 +493,14 @@ export function getRotatedDailySprintPools(
       // of any selectable size never duplicates an item.
       repairWindow: 30,
       anchor: adaptiveOptions?.synonymRotationAnchor ?? legacySynonymRotationAnchor(dateKey)
+    }),
+    sentenceStructures: getAnchoredDailyRotationSlice(SENTENCE_STRUCTURE_BANK, sentenceStructureCount, {
+      dateKey,
+      userId,
+      poolId: 'sentence-structures',
+      dayOffset,
+      repairWindow: 30,
+      anchor: adaptiveOptions?.sentenceStructureRotationAnchor ?? legacySentenceStructureRotationAnchor(dateKey)
     }),
     // One fresh cue card per day (pool of 4): showing all four daily was
     // the most visible repeat in the Speaking tab.

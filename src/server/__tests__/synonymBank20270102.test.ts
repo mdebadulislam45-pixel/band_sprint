@@ -77,8 +77,8 @@ describe('daily sprint synonyms: exactly 10 every day', () => {
   it('quota is 10 in both tiers and totals include it', () => {
     assert.equal(DAILY_QUOTA_COUNTS.standard.synonyms, 10);
     assert.equal(DAILY_QUOTA_COUNTS.light.synonyms, 10);
-    assert.equal(DAILY_QUOTA_COUNTS.standard.total, 96);
-    assert.equal(DAILY_QUOTA_COUNTS.light.total, 54);
+    assert.equal(DAILY_QUOTA_COUNTS.standard.total, 106);
+    assert.equal(DAILY_QUOTA_COUNTS.light.total, 64);
   });
 
   it('pool is exactly 10, consecutive days differ, no repeat until exhausted', () => {
@@ -113,7 +113,7 @@ describe('daily sprint synonyms: exactly 10 every day', () => {
     }
     const counts = deriveDailySprintTodayCounts(state, 30);
     assert.equal(counts.synonyms, 4);
-    assert.equal(counts.quotaTotal, 96);
+    assert.equal(counts.quotaTotal, 106);
     assert.ok(counts.planParts.some((part) => part.done === 4 && part.total === 10));
     // Surplus ids cannot exceed the quota or compensate other categories.
     const surplus = sanitizeDailySprintProgress({

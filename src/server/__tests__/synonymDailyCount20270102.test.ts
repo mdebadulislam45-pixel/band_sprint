@@ -131,13 +131,13 @@ describe('synonym daily count choice', () => {
   });
 
   it('totals move with the choice in both tiers', () => {
-    assert.equal(dailyQuotaCounts('standard', 5).total, 91);
-    assert.equal(dailyQuotaCounts('standard', 10).total, 96);
-    assert.equal(dailyQuotaCounts('standard', 30).total, 116);
-    assert.equal(dailyQuotaCounts('light', 5).total, 49);
-    assert.equal(dailyQuotaCounts('light', 30).total, 74);
-    assert.equal(dailyQuotaLabel('standard', 20), '20/10/10/40/6/20');
-    assert.equal(dailyQuotaLabel('light'), '10/5/5/20/4/10');
+    assert.equal(dailyQuotaCounts('standard', 5).total, 101);
+    assert.equal(dailyQuotaCounts('standard', 10).total, 106);
+    assert.equal(dailyQuotaCounts('standard', 30).total, 126);
+    assert.equal(dailyQuotaCounts('light', 5).total, 59);
+    assert.equal(dailyQuotaCounts('light', 30).total, 84);
+    assert.equal(dailyQuotaLabel('standard', 20), '20/10/10/40/6/20/10');
+    assert.equal(dailyQuotaLabel('light'), '10/5/5/20/4/10/10');
   });
 
   it('persists across rollover and merges newest-change-wins', () => {

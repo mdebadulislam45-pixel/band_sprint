@@ -44,6 +44,7 @@ const ROUTE_MAP: Record<string, RouteInfo> = {
   '/learn/phrases': { path: '/learn/phrases', hub: 'learn', subpage: 'phrases', title: 'Useful phrase packs', isHub: false },
   '/learn/idioms': { path: '/learn/idioms', hub: 'learn', subpage: 'idioms', title: 'Idioms', isHub: false },
   '/learn/synonyms': { path: '/learn/synonyms', hub: 'learn', subpage: 'synonyms', title: 'Synonyms & Paraphrase', isHub: false, keywords: 'synonym paraphrase thesaurus cambridge-style word alternatives' },
+  '/learn/sentence-structures': { path: '/learn/sentence-structures', hub: 'learn', subpage: 'sentence-structures', title: 'Sentence Structures', isHub: false, keywords: 'sentence structure grammar complex conditional passive cleft inversion punctuation capital full stop typing' },
   '/learn/collocations': { path: '/learn/collocations', hub: 'learn', subpage: 'collocations', title: 'Academic Collocations', isHub: false },
   '/learn/grammar': { path: '/learn/grammar', hub: 'learn', subpage: 'grammar', title: 'Grammar', isHub: false },
   '/learn/spelling': { path: '/learn/spelling', hub: 'learn', subpage: 'spelling', title: 'Spelling', isHub: false },
@@ -128,6 +129,9 @@ const LEGACY_PAGE_KEY_MAP: Record<string, string> = {
   'synonyms': '/learn/synonyms',
   'synonym': '/learn/synonyms',
   'paraphrase': '/learn/synonyms',
+  'sentence-structures': '/learn/sentence-structures',
+  'sentence-structure': '/learn/sentence-structures',
+  'sentences': '/learn/sentence-structures',
   'c1idioms': '/learn/idioms',
   'collocations': '/learn/collocations',
   'grammar': '/learn/grammar',
@@ -604,7 +608,8 @@ const ROUTE_PREFETCH_LOADERS: Record<string, RouteLoader> = {
   '/learn/coaches/partners/call': () => import('../components/coaches/SpeakingPartnersPanel'),
   '/learn/vocabulary': () => import('../components/VocabDeck'),
   '/learn/idioms': () => import('../components/pages/IdiomLabPage'),
-  '/learn/synonyms': () => import('../components/pages/SynonymLabPage')
+  '/learn/synonyms': () => import('../components/pages/SynonymLabPage'),
+  '/learn/sentence-structures': () => import('../components/pages/SentenceStructureLabPage')
 };
 
 const prefetchedRoutes = new Set<string>();

@@ -48,12 +48,17 @@ import {
   markVocabMasteredToday,
   recordPomodoroFocus,
   saveDailySprintProgress,
+  SentenceStructureDailyCount,
+  sentenceStructureRotationAnchorOf,
+  setSentenceStructureDailyCount,
   setSynonymDailyCount,
   SynonymDailyCount,
   synonymRotationAnchorOf,
   toggleMasteredVocab
 } from '../../utils/dailySprintProgressStore';
 import { SynonymDailyCountSelector } from './SynonymDailyCountSelector';
+import { SentenceStructureDailyCountSelector } from './SentenceStructureDailyCountSelector';
+import { SentenceStructureDailyPanel } from './SentenceStructureDailyPanel';
 import {
   BanglaVoiceGender,
   countOfflineAudioPackClips,
@@ -85,7 +90,7 @@ import {
   shuffleOptionsWithKeys
 } from '../../utils/optionShuffle';
 
-export type DailySprintTabId = 'vocabulary' | 'idioms' | 'phrases' | 'spelling' | 'grammar' | 'synonyms';
+export type DailySprintTabId = 'vocabulary' | 'idioms' | 'phrases' | 'spelling' | 'grammar' | 'synonyms' | 'sentence-structures';
 
 interface PomodoroPreset {
   id: '25_5' | '15_5' | '50_10';
@@ -142,7 +147,9 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
       getRotatedDailySprintPools(sprintState.quotaTier, getDhakaDateKey(), effectiveCycleOffset, {
         userId: user?.id ?? null,
         synonymDailyCount: sprintState.synonymDailyCount,
-        synonymRotationAnchor: synonymRotationAnchorOf(sprintState)
+        synonymRotationAnchor: synonymRotationAnchorOf(sprintState),
+        sentenceStructureDailyCount: sprintState.sentenceStructureDailyCount,
+        sentenceStructureRotationAnchor: sentenceStructureRotationAnchorOf(sprintState)
       }),
     [effectiveCycleOffset, propPools, sprintState, user?.id]
   );
@@ -157,7 +164,8 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     phrases: 0,
     spelling: 0,
     grammar: 0,
-    synonyms: 0
+    synonyms: 0,
+    'sentence-structures': 0
   });
   const [revealedFlashcardIds, setRevealedFlashcardIds] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -290,6 +298,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
   const activeSpellingList = pools.spelling;
   const activeGrammarList = pools.grammar;
   const activeSynonymList = pools.synonyms ?? [];
+  const activeSentenceStructureList = pools.sentenceStructures ?? [];
 
   const qLower = searchQuery.trim().toLowerCase();
 
@@ -385,6 +394,20 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     [activeSynonymList, pendingOnly, qLower, sprintState.masteredSynonymIds]
   );
 
+  const filteredSentenceStructureList = useMemo(
+    () =>
+      activeSentenceStructureList.filter((item) => {
+        if (pendingOnly && (sprintState.masteredSentenceStructureIds ?? []).includes(item.id)) return false;
+        if (!qLower) return true;
+        return (
+          item.name.toLowerCase().includes(qLower) ||
+          item.formula.toLowerCase().includes(qLower) ||
+          item.bangla.toLowerCase().includes(qLower)
+        );
+      }),
+    [activeSentenceStructureList, pendingOnly, qLower, sprintState.masteredSentenceStructureIds]
+  );
+
   const vocabDoneCount = useMemo(
     () => activeVocabList.filter((item) => sprintState.masteredVocabIds.includes(item.id)).length,
     [activeVocabList, sprintState.masteredVocabIds]
@@ -417,16 +440,25 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     [activeSynonymList, sprintState.masteredSynonymIds]
   );
 
+  const sentenceStructureDoneCount = useMemo(
+    () =>
+      activeSentenceStructureList.filter((item) =>
+        (sprintState.masteredSentenceStructureIds ?? []).includes(item.id)
+      ).length,
+    [activeSentenceStructureList, sprintState.masteredSentenceStructureIds]
+  );
+
   const totalTargetsCount =
     activeVocabList.length +
     activeIdiomList.length +
     activePhraseList.length +
     activeSpellingList.length +
     activeGrammarList.length +
-    activeSynonymList.length;
+    activeSynonymList.length +
+    activeSentenceStructureList.length;
 
   const totalDoneCount =
-    vocabDoneCount + idiomDoneCount + phraseDoneCount + spellingDoneCount + grammarDoneCount + synonymDoneCount;
+    vocabDoneCount + idiomDoneCount + phraseDoneCount + spellingDoneCount + grammarDoneCount + synonymDoneCount + sentenceStructureDoneCount;
 
   const overallSprintPct =
     totalTargetsCount > 0 ? Math.round((totalDoneCount / totalTargetsCount) * 100) : 0;
@@ -437,7 +469,8 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     phraseDoneCount >= activePhraseList.length,
     spellingDoneCount >= activeSpellingList.length,
     grammarDoneCount >= activeGrammarList.length,
-    synonymDoneCount >= activeSynonymList.length
+    synonymDoneCount >= activeSynonymList.length,
+    sentenceStructureDoneCount >= activeSentenceStructureList.length
   ].filter(Boolean).length;
 
   const isMasteryExamHighlighted =
@@ -574,7 +607,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     audioManager.playUiClick('toggle');
     updateSprintState((prev) => ({ ...prev, quotaTier: tier }));
     setSpellingDrillIdx(0);
-    setCardIndexByTab({ vocabulary: 0, idioms: 0, phrases: 0, spelling: 0, grammar: 0, synonyms: 0 });
+    setCardIndexByTab({ vocabulary: 0, idioms: 0, phrases: 0, spelling: 0, grammar: 0, synonyms: 0, 'sentence-structures': 0 });
   };
 
   const handleSynonymCountChange = (count: SynonymDailyCount) => {
@@ -587,6 +620,16 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     );
   };
 
+  const handleSentenceStructureCountChange = (count: SentenceStructureDailyCount) => {
+    if (count === sprintState.sentenceStructureDailyCount) return;
+    audioManager.playUiClick('toggle');
+    updateSprintState((prev) => setSentenceStructureDailyCount(prev, count));
+    setCardIndexByTab((prev) => ({ ...prev, 'sentence-structures': 0 }));
+    onShowToast?.(
+      `Sentence structures set to ${count} per day. Today's set resized from the same start — no repeats.`
+    );
+  };
+
   const handleNextCycle = () => {
     audioManager.playUiClick('toggle');
     const next = (effectiveCycleOffset + 1) % 7;
@@ -595,7 +638,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     } else {
       setInternalCycleOffset(next);
     }
-    setCardIndexByTab({ vocabulary: 0, idioms: 0, phrases: 0, spelling: 0, grammar: 0, synonyms: 0 });
+    setCardIndexByTab({ vocabulary: 0, idioms: 0, phrases: 0, spelling: 0, grammar: 0, synonyms: 0, 'sentence-structures': 0 });
     setSpellingDrillIdx(0);
     onShowToast?.(
       next === 0 ? 'Returned to today’s primary daily set.' : `Loaded Bonus Set #${next + 1}.`
@@ -609,7 +652,8 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
       | 'masteredPhraseIds'
       | 'masteredSpellingIds'
       | 'masteredGrammarIds'
-      | 'masteredSynonymIds',
+      | 'masteredSynonymIds'
+      | 'masteredSentenceStructureIds',
     id: string
   ) => {
     audioManager.playUiClick('check');
@@ -734,6 +778,14 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
       done: synonymDoneCount,
       total: activeSynonymList.length,
       icon: Sparkles
+    },
+    {
+      id: 'sentence-structures',
+      label: 'Sentences',
+      banglaSub: 'বাক্যের গঠন',
+      done: sentenceStructureDoneCount,
+      total: activeSentenceStructureList.length,
+      icon: PenTool
     }
   ];
 
@@ -940,7 +992,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
             )}
           </div>
           <h2 className="font-display text-lg sm:text-xl font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
-            Timed Focus &amp; 6 Daily IELTS Targets
+            Timed Focus &amp; 7 Daily IELTS Targets
           </h2>
           <p className="text-xs text-[#566664] dark:text-slate-400">
             {smartBrief.recommendedTabReason}
@@ -953,12 +1005,17 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
             {pools.idioms.length} idioms · {pools.phrases.length} phrases ·{' '}
             {pools.spelling.length} spelling
             · {pools.grammar.length}{' '}
-            grammar · {activeSynonymList.length} synonyms — every item carries a Bangla meaning (<span lang="bn">বাংলা অর্থসহ</span>).
+            grammar · {activeSynonymList.length} synonyms · {activeSentenceStructureList.length}{' '}
+            sentence structures — every item carries a Bangla meaning (<span lang="bn">বাংলা অর্থসহ</span>).
           </p>
-          <div className="pt-1 max-w-full">
+          <div className="pt-1 max-w-full space-y-2">
             <SynonymDailyCountSelector
               value={sprintState.synonymDailyCount}
               onChange={handleSynonymCountChange}
+            />
+            <SentenceStructureDailyCountSelector
+              value={sprintState.sentenceStructureDailyCount}
+              onChange={handleSentenceStructureCountChange}
             />
           </div>
         </div>
@@ -1034,7 +1091,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                   : 'text-[#566664] dark:text-slate-400 hover:text-[#0E1F1E]'
               }`}
             >
-              Standard ({dailyQuotaLabel('standard', sprintState.synonymDailyCount)})
+              Standard ({dailyQuotaLabel('standard', sprintState.synonymDailyCount, sprintState.sentenceStructureDailyCount)})
             </button>
             <button
               type="button"
@@ -1046,7 +1103,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                   : 'text-[#566664] dark:text-slate-400 hover:text-[#0E1F1E]'
               }`}
             >
-              Light ({dailyQuotaLabel('light', sprintState.synonymDailyCount)})
+              Light ({dailyQuotaLabel('light', sprintState.synonymDailyCount, sprintState.sentenceStructureDailyCount)})
             </button>
           </div>
         </div>
@@ -1287,8 +1344,8 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
       <div className="space-y-3 border-b border-[#EEF3F1] dark:border-[#1F8A70]/25 pb-4">
         <div
           role="tablist"
-          aria-label="5 Daily IELTS Targets"
-          className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2"
+          aria-label="7 Daily IELTS Targets"
+          className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2"
         >
           {tabs.map((tab, tabIndex) => {
             const Icon = tab.icon;
@@ -1538,6 +1595,16 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
           onSpeakEnglish={speakEnglishTerm}
           onSpeakBangla={speakBanglaCue}
           onShowToast={onShowToast}
+        />
+      )}
+
+      {/* TAB: DAILY SENTENCE STRUCTURES (learner-chosen count/day patterns) */}
+      {activeTab === 'sentence-structures' && (
+        <SentenceStructureDailyPanel
+          items={filteredSentenceStructureList}
+          masteredIds={sprintState.masteredSentenceStructureIds ?? []}
+          onToggleMastered={(id) => toggleItemMastered('masteredSentenceStructureIds', id)}
+          onNavigate={onNavigate}
         />
       )}
 

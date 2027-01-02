@@ -28,7 +28,8 @@ import {
   VOCAB_ITEM_COUNT,
   IDIOM_LAB_COUNT,
   USEFUL_PHRASE_COUNT,
-  SYNONYM_GROUP_COUNT
+  SYNONYM_GROUP_COUNT,
+  SENTENCE_STRUCTURE_COUNT
 } from '../../utils/contentCounts';
 import { QuestionTypeBanglaGuide } from '../learn/QuestionTypeBanglaGuide';
 import { BilingualTipsAndTricksPanel } from '../learn/BilingualTipsAndTricksPanel';
@@ -83,7 +84,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       path: '/learn/daily-sprint',
       title: 'Pomodoro & Daily Sprint',
       shortName: 'Daily Sprint',
-      description: 'Timed Pomodoro sprints: daily quota pools (Vocab 20 · Idioms 10 · Phrases 10 · Spelling 40 · Grammar 6 · Synonyms 10 standard) with Bangla meanings + Mastery Exam.',
+      description: 'Timed Pomodoro sprints: daily quota pools (Vocab 20 · Idioms 10 · Phrases 10 · Spelling 40 · Grammar 6 · Synonyms 10 · Sentence structures 10 standard) with Bangla meanings + Mastery Exam.',
       icon: Target,
       meta: 'বাংলা + Exam'
     },
@@ -131,6 +132,15 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       description: 'IELTS paraphrase groups with nuance, register, Bangla meanings and false-synonym traps. Daily Sprint: you choose 5–30 every day.',
       icon: Sparkles,
       meta: `${SYNONYM_GROUP_COUNT} groups · 10/day`
+    },
+    {
+      id: 'sentence-structures',
+      path: '/learn/sentence-structures',
+      title: 'Sentence Structures',
+      shortName: 'Sentence Structures',
+      description: 'Complex, conditional, passive, cleft and Task 1/2 patterns with Bangla explanations, punctuation/capital drills and typing practice. Daily Sprint: you choose 5–30 every day.',
+      icon: PenTool,
+      meta: `${SENTENCE_STRUCTURE_COUNT} patterns · 10/day`
     },
     {
       id: 'collocations',

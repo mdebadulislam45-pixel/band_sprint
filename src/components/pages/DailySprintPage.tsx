@@ -35,6 +35,7 @@ import {
   DAILY_SPRINT_SYNCED_EVENT,
   isReviewItemDueToday,
   loadDailySprintProgress,
+  sentenceStructureRotationAnchorOf,
   synonymRotationAnchorOf,
   syncUnresolvedVaultToDailySprint
 } from '../../utils/dailySprintProgressStore';
@@ -182,7 +183,9 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
         reviewSchedule: sprintState.reviewSchedule,
         userId: user?.id ?? null,
         synonymDailyCount: sprintState.synonymDailyCount,
-        synonymRotationAnchor: synonymRotationAnchorOf(sprintState)
+        synonymRotationAnchor: synonymRotationAnchorOf(sprintState),
+        sentenceStructureDailyCount: sprintState.sentenceStructureDailyCount,
+        sentenceStructureRotationAnchor: sentenceStructureRotationAnchorOf(sprintState)
       }),
     [cycleOffset, sprintIntelligence.activeDifficulty, sprintState, user?.id, vaultVersion]
   );
@@ -194,7 +197,8 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
       pools.phrases.filter((p) => sprintState.masteredPhraseIds.includes(p.id)).length +
       pools.spelling.filter((s) => sprintState.masteredSpellingIds.includes(s.id)).length +
       pools.grammar.filter((g) => sprintState.masteredGrammarIds.includes(g.id)).length +
-      (pools.synonyms ?? []).filter((g) => (sprintState.masteredSynonymIds ?? []).includes(g.id)).length;
+      (pools.synonyms ?? []).filter((g) => (sprintState.masteredSynonymIds ?? []).includes(g.id)).length +
+      (pools.sentenceStructures ?? []).filter((g) => (sprintState.masteredSentenceStructureIds ?? []).includes(g.id)).length;
 
     const total =
       pools.vocabulary.length +
@@ -202,7 +206,8 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
       pools.phrases.length +
       pools.spelling.length +
       pools.grammar.length +
-      (pools.synonyms ?? []).length;
+      (pools.synonyms ?? []).length +
+      (pools.sentenceStructures ?? []).length;
     const pct = total > 0 ? Math.round((done / total) * 100) : 0;
     return { done, total, pct };
   }, [pools, sprintState]);

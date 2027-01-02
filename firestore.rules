@@ -188,6 +188,10 @@ service cloud.firestore {
               'synonymDailyCount', 'synonymDailyCountUpdatedAt',
               'synonymRotationAnchorDateKey', 'synonymRotationAnchorOffset',
               'synonymRotationAnchorCycle', 'synonymRotationLegacyCycle',
+              'masteredSentenceStructureIds',
+              'sentenceStructureDailyCount', 'sentenceStructureDailyCountUpdatedAt',
+              'sentenceStructureRotationAnchorDateKey', 'sentenceStructureRotationAnchorOffset',
+              'sentenceStructureRotationAnchorCycle', 'sentenceStructureRotationLegacyCycle',
               'reviewQueueIds',
               'reviewSchedule', 'lastExamSummary', 'pomodoroSessions'
             ])
@@ -207,6 +211,13 @@ service cloud.firestore {
             && (!('synonymRotationAnchorOffset' in payload) || (payload.synonymRotationAnchorOffset is number && payload.synonymRotationAnchorOffset >= 0 && payload.synonymRotationAnchorOffset < 620))
             && (!('synonymRotationAnchorCycle' in payload) || (payload.synonymRotationAnchorCycle is number && payload.synonymRotationAnchorCycle >= -100000 && payload.synonymRotationAnchorCycle <= 100000))
             && (!('synonymRotationLegacyCycle' in payload) || (payload.synonymRotationLegacyCycle is number && payload.synonymRotationLegacyCycle >= -100000 && payload.synonymRotationLegacyCycle <= 100000))
+            && (!('masteredSentenceStructureIds' in payload) || isBoundedStringList(payload.masteredSentenceStructureIds, 100))
+            && (!('sentenceStructureDailyCount' in payload) || payload.sentenceStructureDailyCount in [5, 10, 15, 20, 30])
+            && (!('sentenceStructureDailyCountUpdatedAt' in payload) || (payload.sentenceStructureDailyCountUpdatedAt is number && payload.sentenceStructureDailyCountUpdatedAt >= 0))
+            && (!('sentenceStructureRotationAnchorDateKey' in payload) || (payload.sentenceStructureRotationAnchorDateKey is string && payload.sentenceStructureRotationAnchorDateKey.size() <= 16))
+            && (!('sentenceStructureRotationAnchorOffset' in payload) || (payload.sentenceStructureRotationAnchorOffset is number && payload.sentenceStructureRotationAnchorOffset >= 0 && payload.sentenceStructureRotationAnchorOffset < 440))
+            && (!('sentenceStructureRotationAnchorCycle' in payload) || (payload.sentenceStructureRotationAnchorCycle is number && payload.sentenceStructureRotationAnchorCycle >= -100000 && payload.sentenceStructureRotationAnchorCycle <= 100000))
+            && (!('sentenceStructureRotationLegacyCycle' in payload) || (payload.sentenceStructureRotationLegacyCycle is number && payload.sentenceStructureRotationLegacyCycle >= -100000 && payload.sentenceStructureRotationLegacyCycle <= 100000))
             && (!('reviewQueueIds' in payload) || isBoundedStringList(payload.reviewQueueIds, 60))
             && (!('reviewSchedule' in payload) || (payload.reviewSchedule is map && payload.reviewSchedule.keys().size() <= 60))
             && (!('masteredTodayIds' in payload) || isBoundedStringList(payload.masteredTodayIds, 1000))

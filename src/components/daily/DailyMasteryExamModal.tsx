@@ -25,6 +25,7 @@ import {
   isTodayDateKey,
   loadDailySprintProgress,
   synonymRotationAnchorOf,
+  sentenceStructureRotationAnchorOf,
   recordMasteryExamOutcome
 } from '../../utils/dailySprintProgressStore';
 import {
@@ -129,7 +130,7 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
   const [showAllReview, setShowAllReview] = useState(false);
   const [questions, setQuestions] = useState<DailyMasteryExamQuestion[]>(() => {
     const progress = loadDailySprintProgress();
-    const pools = getRotatedDailySprintPools(progress.quotaTier, getDhakaDateKey(), cycleOffset, { userId, synonymDailyCount: progress.synonymDailyCount, synonymRotationAnchor: synonymRotationAnchorOf(progress) });
+    const pools = getRotatedDailySprintPools(progress.quotaTier, getDhakaDateKey(), cycleOffset, { userId, synonymDailyCount: progress.synonymDailyCount, synonymRotationAnchor: synonymRotationAnchorOf(progress), sentenceStructureDailyCount: progress.sentenceStructureDailyCount, sentenceStructureRotationAnchor: sentenceStructureRotationAnchorOf(progress) });
     return buildSmartMasteryExamQuestions(pools, progress);
   });
 
@@ -141,7 +142,7 @@ export const DailyMasteryExamModal: React.FC<DailyMasteryExamModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const progress = loadDailySprintProgress();
-    const pools = getRotatedDailySprintPools(progress.quotaTier, getDhakaDateKey(), cycleOffset, { userId, synonymDailyCount: progress.synonymDailyCount, synonymRotationAnchor: synonymRotationAnchorOf(progress) });
+    const pools = getRotatedDailySprintPools(progress.quotaTier, getDhakaDateKey(), cycleOffset, { userId, synonymDailyCount: progress.synonymDailyCount, synonymRotationAnchor: synonymRotationAnchorOf(progress), sentenceStructureDailyCount: progress.sentenceStructureDailyCount, sentenceStructureRotationAnchor: sentenceStructureRotationAnchorOf(progress) });
     setQuestions(buildSmartMasteryExamQuestions(pools, progress));
     setCurrentIdx(0);
     setAnswers({});

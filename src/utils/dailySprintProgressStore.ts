@@ -18,10 +18,10 @@ export type SprintQuotaTier = 'standard' | 'light';
  * "30-50 range") were hard-coded separately and disagreed (grammar
  * omitted from labels, spelling shown as a range). */
 export const DAILY_QUOTA_COUNTS: Record<SprintQuotaTier, {
-  vocabulary: number; idioms: number; phrases: number; spelling: number; grammar: number; synonyms: number; total: number;
+  vocabulary: number; idioms: number; phrases: number; spelling: number; grammar: number; synonyms: number; sentenceStructures: number; total: number;
 }> = {
-  standard: { vocabulary: 20, idioms: 10, phrases: 10, spelling: 40, grammar: 6, synonyms: 10, total: 96 },
-  light: { vocabulary: 10, idioms: 5, phrases: 5, spelling: 20, grammar: 4, synonyms: 10, total: 54 }
+  standard: { vocabulary: 20, idioms: 10, phrases: 10, spelling: 40, grammar: 6, synonyms: 10, sentenceStructures: 10, total: 106 },
+  light: { vocabulary: 10, idioms: 5, phrases: 5, spelling: 20, grammar: 4, synonyms: 10, sentenceStructures: 10, total: 64 }
 };
 export const SYNONYM_DAILY_COUNT_CHOICES = [5, 10, 15, 20, 30] as const;
 export type SynonymDailyCount = (typeof SYNONYM_DAILY_COUNT_CHOICES)[number];
@@ -36,17 +36,45 @@ export function sanitizeSynonymDailyCount(raw: unknown): SynonymDailyCount {
     : DEFAULT_SYNONYM_DAILY_COUNT;
 }
 
-/** Quota for a tier with the learner's chosen synonym count. The base
- *  totals above embed the default 10; totals move with the choice. */
-export function dailyQuotaCounts(tier: SprintQuotaTier, synonymDailyCount: unknown = DEFAULT_SYNONYM_DAILY_COUNT) {
-  const base = DAILY_QUOTA_COUNTS[tier];
-  const synonyms = sanitizeSynonymDailyCount(synonymDailyCount);
-  return { ...base, synonyms, total: base.total - base.synonyms + synonyms };
+export const SENTENCE_STRUCTURE_DAILY_COUNT_CHOICES = [5, 10, 15, 20, 30] as const;
+export type SentenceStructureDailyCount = (typeof SENTENCE_STRUCTURE_DAILY_COUNT_CHOICES)[number];
+export const DEFAULT_SENTENCE_STRUCTURE_DAILY_COUNT: SentenceStructureDailyCount = 10;
+/** Sentence-structure bank size (asserted against SENTENCE_STRUCTURE_COUNT
+ *  in tests); kept here so this lightweight store never imports the bank. */
+export const DAILY_SENTENCE_STRUCTURE_POOL_SIZE = 440;
+
+export function sanitizeSentenceStructureDailyCount(raw: unknown): SentenceStructureDailyCount {
+  return (SENTENCE_STRUCTURE_DAILY_COUNT_CHOICES as readonly number[]).includes(raw as number)
+    ? (raw as SentenceStructureDailyCount)
+    : DEFAULT_SENTENCE_STRUCTURE_DAILY_COUNT;
 }
 
-export function dailyQuotaLabel(tier: SprintQuotaTier, synonymDailyCount: unknown = DEFAULT_SYNONYM_DAILY_COUNT): string {
-  const c = dailyQuotaCounts(tier, synonymDailyCount);
-  return `${c.vocabulary}/${c.idioms}/${c.phrases}/${c.spelling}/${c.grammar}/${c.synonyms}`;
+/** Quota for a tier with the learner's chosen synonym + sentence-structure
+ *  counts. The base totals above embed the default 10s; totals move with
+ *  either choice. */
+export function dailyQuotaCounts(
+  tier: SprintQuotaTier,
+  synonymDailyCount: unknown = DEFAULT_SYNONYM_DAILY_COUNT,
+  sentenceStructureDailyCount: unknown = DEFAULT_SENTENCE_STRUCTURE_DAILY_COUNT
+) {
+  const base = DAILY_QUOTA_COUNTS[tier];
+  const synonyms = sanitizeSynonymDailyCount(synonymDailyCount);
+  const sentenceStructures = sanitizeSentenceStructureDailyCount(sentenceStructureDailyCount);
+  return {
+    ...base,
+    synonyms,
+    sentenceStructures,
+    total: base.total - base.synonyms - base.sentenceStructures + synonyms + sentenceStructures
+  };
+}
+
+export function dailyQuotaLabel(
+  tier: SprintQuotaTier,
+  synonymDailyCount: unknown = DEFAULT_SYNONYM_DAILY_COUNT,
+  sentenceStructureDailyCount: unknown = DEFAULT_SENTENCE_STRUCTURE_DAILY_COUNT
+): string {
+  const c = dailyQuotaCounts(tier, synonymDailyCount, sentenceStructureDailyCount);
+  return `${c.vocabulary}/${c.idioms}/${c.phrases}/${c.spelling}/${c.grammar}/${c.synonyms}/${c.sentenceStructures}`;
 }
 
 /** Legacy fixed-10/day stream position at the start of a Dhaka date. */
@@ -55,6 +83,21 @@ export function legacySynonymRotationAnchor(dateKey: string = getDhakaDateKey())
   const dayNumber = dayNumberFromDateKey(dateKey);
   const cycle = Math.floor(dayNumber / cycleDays);
   return { dateKey, offset: (dayNumber - cycle * cycleDays) * DEFAULT_SYNONYM_DAILY_COUNT, cycle, legacyCycle: cycle };
+}
+
+/** Deterministic default sentence-structure stream position at the start
+ *  of a Dhaka date (440 patterns / 10 a day = a 44-day cycle), so every
+ *  device derives the same starting set before any count change syncs. */
+export function legacySentenceStructureRotationAnchor(dateKey: string = getDhakaDateKey()): RotationAnchor {
+  const cycleDays = DAILY_SENTENCE_STRUCTURE_POOL_SIZE / DEFAULT_SENTENCE_STRUCTURE_DAILY_COUNT;
+  const dayNumber = dayNumberFromDateKey(dateKey);
+  const cycle = Math.floor(dayNumber / cycleDays);
+  return {
+    dateKey,
+    offset: (dayNumber - cycle * cycleDays) * DEFAULT_SENTENCE_STRUCTURE_DAILY_COUNT,
+    cycle,
+    legacyCycle: cycle
+  };
 }
 
 /** Permanent mastered-vocab union cap — one value for load, rollover and merge.
@@ -120,6 +163,17 @@ export interface DailySprintProgressState {
   synonymRotationAnchorOffset: number;
   synonymRotationAnchorCycle: number;
   synonymRotationLegacyCycle: number;
+  /** Today's practised sentence-structure pattern ids (chosen daily quota). */
+  masteredSentenceStructureIds: string[];
+  /** Learner-chosen sentence structures per day (5/10/15/20/30, default 10). */
+  sentenceStructureDailyCount: SentenceStructureDailyCount;
+  /** When the count was last changed (ms); newest wins on sync merge. */
+  sentenceStructureDailyCountUpdatedAt: number;
+  /** Anchored sentence-structure stream position; see dailySprintRotation. */
+  sentenceStructureRotationAnchorDateKey: string;
+  sentenceStructureRotationAnchorOffset: number;
+  sentenceStructureRotationAnchorCycle: number;
+  sentenceStructureRotationLegacyCycle: number;
   reviewQueueIds: string[];
   reviewSchedule: Record<string, ReviewScheduleEntry>;
   lastExamSummary: DailyMasteryExamCompactSummary | null;
@@ -313,6 +367,7 @@ export function createDefaultDailySprintProgress(
   quotaTier: SprintQuotaTier = 'standard'
 ): DailySprintProgressState {
   const anchor = legacySynonymRotationAnchor();
+  const sentenceAnchor = legacySentenceStructureRotationAnchor();
   return {
     dateKey: getTodayDateKey(),
     quotaTier,
@@ -333,6 +388,13 @@ export function createDefaultDailySprintProgress(
     synonymRotationAnchorOffset: anchor.offset,
     synonymRotationAnchorCycle: anchor.cycle,
     synonymRotationLegacyCycle: anchor.legacyCycle,
+    masteredSentenceStructureIds: [],
+    sentenceStructureDailyCount: DEFAULT_SENTENCE_STRUCTURE_DAILY_COUNT,
+    sentenceStructureDailyCountUpdatedAt: 0,
+    sentenceStructureRotationAnchorDateKey: sentenceAnchor.dateKey,
+    sentenceStructureRotationAnchorOffset: sentenceAnchor.offset,
+    sentenceStructureRotationAnchorCycle: sentenceAnchor.cycle,
+    sentenceStructureRotationLegacyCycle: sentenceAnchor.legacyCycle,
     reviewQueueIds: [],
     reviewSchedule: {},
     lastExamSummary: null
@@ -401,11 +463,73 @@ export function setSynonymDailyCount(
   };
 }
 
+function sanitizeSentenceStructurePreference(r: Partial<DailySprintProgressState>) {
+  const legacy = legacySentenceStructureRotationAnchor();
+  const intOr = (v: unknown, fallback: number, min: number, max: number) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.trunc(v))) : fallback;
+  const anchorDateKey =
+    typeof r.sentenceStructureRotationAnchorDateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.sentenceStructureRotationAnchorDateKey)
+      ? r.sentenceStructureRotationAnchorDateKey
+      : legacy.dateKey;
+  const hasAnchor = anchorDateKey === r.sentenceStructureRotationAnchorDateKey;
+  return {
+    sentenceStructureDailyCount: sanitizeSentenceStructureDailyCount(r.sentenceStructureDailyCount),
+    sentenceStructureDailyCountUpdatedAt: intOr(r.sentenceStructureDailyCountUpdatedAt, 0, 0, Number.MAX_SAFE_INTEGER),
+    sentenceStructureRotationAnchorDateKey: anchorDateKey,
+    sentenceStructureRotationAnchorOffset: hasAnchor ? intOr(r.sentenceStructureRotationAnchorOffset, legacy.offset, 0, DAILY_SENTENCE_STRUCTURE_POOL_SIZE - 1) : legacy.offset,
+    sentenceStructureRotationAnchorCycle: hasAnchor ? intOr(r.sentenceStructureRotationAnchorCycle, legacy.cycle, -100000, 100000) : legacy.cycle,
+    sentenceStructureRotationLegacyCycle: hasAnchor ? intOr(r.sentenceStructureRotationLegacyCycle, legacy.legacyCycle, -100000, 100000) : legacy.legacyCycle
+  };
+}
+
+export function sentenceStructureRotationAnchorOf(state: DailySprintProgressState): RotationAnchor {
+  const clean = sanitizeDailySprintProgress(state);
+  return {
+    dateKey: clean.sentenceStructureRotationAnchorDateKey,
+    offset: clean.sentenceStructureRotationAnchorOffset,
+    cycle: clean.sentenceStructureRotationAnchorCycle,
+    legacyCycle: clean.sentenceStructureRotationLegacyCycle
+  };
+}
+
+/**
+ * Changes the daily sentence-structure count, mirroring synonyms: the
+ * anchor re-bases to the start of today under the old count, so today's
+ * set resizes from the same first pattern (expand adds the next unseen
+ * patterns; shrink keeps a prefix) with no repeats or skips. Practised
+ * ids are never dropped; today-counts cap at the new count.
+ */
+export function setSentenceStructureDailyCount(
+  state: DailySprintProgressState,
+  count: unknown,
+  now: number = Date.now()
+): DailySprintProgressState {
+  const clean = sanitizeDailySprintProgress(state);
+  const next = sanitizeSentenceStructureDailyCount(count);
+  if (next === clean.sentenceStructureDailyCount) return clean;
+  const todayKey = getDhakaDateKey();
+  const start = anchoredRotationPosition(
+    DAILY_SENTENCE_STRUCTURE_POOL_SIZE,
+    clean.sentenceStructureDailyCount,
+    sentenceStructureRotationAnchorOf(clean),
+    todayKey
+  );
+  return {
+    ...clean,
+    sentenceStructureDailyCount: next,
+    sentenceStructureDailyCountUpdatedAt: Math.max(now, clean.sentenceStructureDailyCountUpdatedAt + 1),
+    sentenceStructureRotationAnchorDateKey: todayKey,
+    sentenceStructureRotationAnchorOffset: start.offset,
+    sentenceStructureRotationAnchorCycle: start.cycle
+  };
+}
+
 export function sanitizeDailySprintProgress(raw: unknown): DailySprintProgressState {
   const todayKey = getTodayDateKey();
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<DailySprintProgressState>;
   const quotaTier: SprintQuotaTier = r.quotaTier === 'light' ? 'light' : 'standard';
   const synonymPreference = sanitizeSynonymPreference(r);
+  const sentenceStructurePreference = sanitizeSentenceStructurePreference(r);
   const storedDateKey =
     typeof r.dateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.dateKey)
       ? r.dateKey
@@ -454,6 +578,7 @@ export function sanitizeDailySprintProgress(raw: unknown): DailySprintProgressSt
       masteredTodayIds,
       masteredTodayDateKey: todayKey,
       ...synonymPreference,
+      ...sentenceStructurePreference,
       reviewQueueIds,
       reviewSchedule,
       lastExamSummary: examForToday
@@ -499,7 +624,9 @@ export function sanitizeDailySprintProgress(raw: unknown): DailySprintProgressSt
     masteredSpellingIds: sanitizeIdArray(r.masteredSpellingIds, 100),
     masteredGrammarIds: sanitizeIdArray(r.masteredGrammarIds, 50),
     masteredSynonymIds: sanitizeIdArray(r.masteredSynonymIds, 100),
+    masteredSentenceStructureIds: sanitizeIdArray(r.masteredSentenceStructureIds, 100),
     ...synonymPreference,
+    ...sentenceStructurePreference,
     reviewQueueIds,
     reviewSchedule,
     lastExamSummary: examForToday
@@ -621,6 +748,7 @@ export function mergeDailySprintProgress(
     masteredSpellingIds: unionIds(remote.masteredSpellingIds, local.masteredSpellingIds, 100),
     masteredGrammarIds: unionIds(remote.masteredGrammarIds, local.masteredGrammarIds, 50),
     masteredSynonymIds: unionIds(remote.masteredSynonymIds ?? [], local.masteredSynonymIds ?? [], 100),
+    masteredSentenceStructureIds: unionIds(remote.masteredSentenceStructureIds ?? [], local.masteredSentenceStructureIds ?? [], 100),
     // Count + anchor move as one bundle; the newest change wins so a
     // stale device cannot resurrect an old count or stream position.
     ...(remote.synonymDailyCountUpdatedAt > local.synonymDailyCountUpdatedAt
@@ -639,6 +767,24 @@ export function mergeDailySprintProgress(
           synonymRotationAnchorOffset: local.synonymRotationAnchorOffset,
           synonymRotationAnchorCycle: local.synonymRotationAnchorCycle,
           synonymRotationLegacyCycle: local.synonymRotationLegacyCycle
+        }),
+    // Sentence-structure count + anchor likewise move as one bundle.
+    ...(remote.sentenceStructureDailyCountUpdatedAt > local.sentenceStructureDailyCountUpdatedAt
+      ? {
+          sentenceStructureDailyCount: remote.sentenceStructureDailyCount,
+          sentenceStructureDailyCountUpdatedAt: remote.sentenceStructureDailyCountUpdatedAt,
+          sentenceStructureRotationAnchorDateKey: remote.sentenceStructureRotationAnchorDateKey,
+          sentenceStructureRotationAnchorOffset: remote.sentenceStructureRotationAnchorOffset,
+          sentenceStructureRotationAnchorCycle: remote.sentenceStructureRotationAnchorCycle,
+          sentenceStructureRotationLegacyCycle: remote.sentenceStructureRotationLegacyCycle
+        }
+      : {
+          sentenceStructureDailyCount: local.sentenceStructureDailyCount,
+          sentenceStructureDailyCountUpdatedAt: local.sentenceStructureDailyCountUpdatedAt,
+          sentenceStructureRotationAnchorDateKey: local.sentenceStructureRotationAnchorDateKey,
+          sentenceStructureRotationAnchorOffset: local.sentenceStructureRotationAnchorOffset,
+          sentenceStructureRotationAnchorCycle: local.sentenceStructureRotationAnchorCycle,
+          sentenceStructureRotationLegacyCycle: local.sentenceStructureRotationLegacyCycle
         }),
     reviewQueueIds: mergedQueueIds,
     reviewSchedule: mergedSchedule,
@@ -690,6 +836,7 @@ export interface DailySprintTodayCounts {
   spelling: number;
   grammar: number;
   synonyms: number;
+  sentenceStructures: number;
   /** Sum of the per-category counts, each capped at its own quota. */
   doneTotal: number;
   quotaTotal: number;
@@ -709,7 +856,7 @@ export function deriveDailySprintTodayCounts(
   dailyGoalMinutes: number
 ): DailySprintTodayCounts {
   const clean = sanitizeDailySprintProgress(state);
-  const quota = dailyQuotaCounts(clean.quotaTier, clean.synonymDailyCount);
+  const quota = dailyQuotaCounts(clean.quotaTier, clean.synonymDailyCount, clean.sentenceStructureDailyCount);
   const capped = (ids: string[], total: number) => Math.min(total, new Set(ids).size);
   const counts = {
     vocabulary: capped(clean.masteredTodayIds, quota.vocabulary),
@@ -717,13 +864,14 @@ export function deriveDailySprintTodayCounts(
     phrases: capped(clean.masteredPhraseIds, quota.phrases),
     spelling: capped(clean.masteredSpellingIds, quota.spelling),
     grammar: capped(clean.masteredGrammarIds, quota.grammar),
-    synonyms: capped(clean.masteredSynonymIds ?? [], quota.synonyms)
+    synonyms: capped(clean.masteredSynonymIds ?? [], quota.synonyms),
+    sentenceStructures: capped(clean.masteredSentenceStructureIds ?? [], quota.sentenceStructures)
   };
   const focusGoal = Math.max(15, Math.floor(Number(dailyGoalMinutes) || 0));
   return {
     ...counts,
     doneTotal:
-      counts.vocabulary + counts.idioms + counts.phrases + counts.spelling + counts.grammar + counts.synonyms,
+      counts.vocabulary + counts.idioms + counts.phrases + counts.spelling + counts.grammar + counts.synonyms + counts.sentenceStructures,
     quotaTotal: quota.total,
     focusMinutes: clean.pomodoroFocusMinutesLogged,
     planParts: [
@@ -733,6 +881,7 @@ export function deriveDailySprintTodayCounts(
       { done: counts.spelling, total: quota.spelling },
       { done: counts.grammar, total: quota.grammar },
       { done: counts.synonyms, total: quota.synonyms },
+      { done: counts.sentenceStructures, total: quota.sentenceStructures },
       { done: clean.pomodoroFocusMinutesLogged, total: focusGoal }
     ]
   };
@@ -785,6 +934,19 @@ export function toggleMasteredSynonym(
   return {
     ...clean,
     masteredSynonymIds: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]
+  };
+}
+
+/** Toggles one sentence-structure pattern's practised-today state. */
+export function toggleMasteredSentenceStructure(
+  state: DailySprintProgressState,
+  id: string
+): DailySprintProgressState {
+  const clean = sanitizeDailySprintProgress(state);
+  const ids = clean.masteredSentenceStructureIds ?? [];
+  return {
+    ...clean,
+    masteredSentenceStructureIds: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]
   };
 }
 
