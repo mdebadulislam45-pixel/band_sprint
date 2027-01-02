@@ -184,7 +184,11 @@ service cloud.firestore {
               'dateKey', 'quotaTier', 'pomodoroBlocksCompleted', 'pomodoroFocusMinutesLogged',
               'masteredVocabIds', 'masteredTodayIds', 'masteredTodayDateKey',
               'masteredIdiomIds', 'masteredPhraseIds',
-              'masteredSpellingIds', 'masteredGrammarIds', 'reviewQueueIds',
+              'masteredSpellingIds', 'masteredGrammarIds', 'masteredSynonymIds',
+              'synonymDailyCount', 'synonymDailyCountUpdatedAt',
+              'synonymRotationAnchorDateKey', 'synonymRotationAnchorOffset',
+              'synonymRotationAnchorCycle', 'synonymRotationLegacyCycle',
+              'reviewQueueIds',
               'reviewSchedule', 'lastExamSummary', 'pomodoroSessions'
             ])
             && (!('dateKey' in payload) || (payload.dateKey is string && payload.dateKey.size() <= 16))
@@ -196,6 +200,13 @@ service cloud.firestore {
             && (!('masteredPhraseIds' in payload) || isBoundedStringList(payload.masteredPhraseIds, 50))
             && (!('masteredSpellingIds' in payload) || isBoundedStringList(payload.masteredSpellingIds, 100))
             && (!('masteredGrammarIds' in payload) || isBoundedStringList(payload.masteredGrammarIds, 50))
+            && (!('masteredSynonymIds' in payload) || isBoundedStringList(payload.masteredSynonymIds, 100))
+            && (!('synonymDailyCount' in payload) || payload.synonymDailyCount in [5, 10, 15, 20, 30])
+            && (!('synonymDailyCountUpdatedAt' in payload) || (payload.synonymDailyCountUpdatedAt is number && payload.synonymDailyCountUpdatedAt >= 0))
+            && (!('synonymRotationAnchorDateKey' in payload) || (payload.synonymRotationAnchorDateKey is string && payload.synonymRotationAnchorDateKey.size() <= 16))
+            && (!('synonymRotationAnchorOffset' in payload) || (payload.synonymRotationAnchorOffset is number && payload.synonymRotationAnchorOffset >= 0 && payload.synonymRotationAnchorOffset < 620))
+            && (!('synonymRotationAnchorCycle' in payload) || (payload.synonymRotationAnchorCycle is number && payload.synonymRotationAnchorCycle >= -100000 && payload.synonymRotationAnchorCycle <= 100000))
+            && (!('synonymRotationLegacyCycle' in payload) || (payload.synonymRotationLegacyCycle is number && payload.synonymRotationLegacyCycle >= -100000 && payload.synonymRotationLegacyCycle <= 100000))
             && (!('reviewQueueIds' in payload) || isBoundedStringList(payload.reviewQueueIds, 60))
             && (!('reviewSchedule' in payload) || (payload.reviewSchedule is map && payload.reviewSchedule.keys().size() <= 60))
             && (!('masteredTodayIds' in payload) || isBoundedStringList(payload.masteredTodayIds, 1000))

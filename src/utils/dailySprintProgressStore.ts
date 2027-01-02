@@ -4,6 +4,12 @@
  */
 
 import { getUserScopedKey } from './userStorage';
+import {
+  anchoredRotationPosition,
+  dayNumberFromDateKey,
+  getDhakaDateKey,
+  RotationAnchor
+} from './dailySprintRotation';
 
 export type SprintQuotaTier = 'standard' | 'light';
 
@@ -17,9 +23,38 @@ export const DAILY_QUOTA_COUNTS: Record<SprintQuotaTier, {
   standard: { vocabulary: 20, idioms: 10, phrases: 10, spelling: 40, grammar: 6, synonyms: 10, total: 96 },
   light: { vocabulary: 10, idioms: 5, phrases: 5, spelling: 20, grammar: 4, synonyms: 10, total: 54 }
 };
-export function dailyQuotaLabel(tier: SprintQuotaTier): string {
-  const c = DAILY_QUOTA_COUNTS[tier];
+export const SYNONYM_DAILY_COUNT_CHOICES = [5, 10, 15, 20, 30] as const;
+export type SynonymDailyCount = (typeof SYNONYM_DAILY_COUNT_CHOICES)[number];
+export const DEFAULT_SYNONYM_DAILY_COUNT: SynonymDailyCount = 10;
+/** Synonym bank size (asserted against SYNONYM_GROUP_COUNT in tests);
+ *  kept here so this lightweight store never imports the bank itself. */
+export const DAILY_SYNONYM_POOL_SIZE = 620;
+
+export function sanitizeSynonymDailyCount(raw: unknown): SynonymDailyCount {
+  return (SYNONYM_DAILY_COUNT_CHOICES as readonly number[]).includes(raw as number)
+    ? (raw as SynonymDailyCount)
+    : DEFAULT_SYNONYM_DAILY_COUNT;
+}
+
+/** Quota for a tier with the learner's chosen synonym count. The base
+ *  totals above embed the default 10; totals move with the choice. */
+export function dailyQuotaCounts(tier: SprintQuotaTier, synonymDailyCount: unknown = DEFAULT_SYNONYM_DAILY_COUNT) {
+  const base = DAILY_QUOTA_COUNTS[tier];
+  const synonyms = sanitizeSynonymDailyCount(synonymDailyCount);
+  return { ...base, synonyms, total: base.total - base.synonyms + synonyms };
+}
+
+export function dailyQuotaLabel(tier: SprintQuotaTier, synonymDailyCount: unknown = DEFAULT_SYNONYM_DAILY_COUNT): string {
+  const c = dailyQuotaCounts(tier, synonymDailyCount);
   return `${c.vocabulary}/${c.idioms}/${c.phrases}/${c.spelling}/${c.grammar}/${c.synonyms}`;
+}
+
+/** Legacy fixed-10/day stream position at the start of a Dhaka date. */
+export function legacySynonymRotationAnchor(dateKey: string = getDhakaDateKey()): RotationAnchor {
+  const cycleDays = DAILY_SYNONYM_POOL_SIZE / DEFAULT_SYNONYM_DAILY_COUNT;
+  const dayNumber = dayNumberFromDateKey(dateKey);
+  const cycle = Math.floor(dayNumber / cycleDays);
+  return { dateKey, offset: (dayNumber - cycle * cycleDays) * DEFAULT_SYNONYM_DAILY_COUNT, cycle, legacyCycle: cycle };
 }
 
 /** Permanent mastered-vocab union cap — one value for load, rollover and merge.
@@ -74,8 +109,17 @@ export interface DailySprintProgressState {
   masteredPhraseIds: string[];
   masteredSpellingIds: string[];
   masteredGrammarIds: string[];
-  /** Today's mastered synonym-group ids (exactly 10/day quota). */
+  /** Today's mastered synonym-group ids (chosen daily quota). */
   masteredSynonymIds: string[];
+  /** Learner-chosen synonym groups per day (5/10/15/20/30, default 10). */
+  synonymDailyCount: SynonymDailyCount;
+  /** When the count was last changed (ms); newest wins on sync merge. */
+  synonymDailyCountUpdatedAt: number;
+  /** Anchored synonym stream position; see dailySprintRotation. */
+  synonymRotationAnchorDateKey: string;
+  synonymRotationAnchorOffset: number;
+  synonymRotationAnchorCycle: number;
+  synonymRotationLegacyCycle: number;
   reviewQueueIds: string[];
   reviewSchedule: Record<string, ReviewScheduleEntry>;
   lastExamSummary: DailyMasteryExamCompactSummary | null;
@@ -268,6 +312,7 @@ function pomodoroBaseline(state: DailySprintProgressState): { blocks: number; mi
 export function createDefaultDailySprintProgress(
   quotaTier: SprintQuotaTier = 'standard'
 ): DailySprintProgressState {
+  const anchor = legacySynonymRotationAnchor();
   return {
     dateKey: getTodayDateKey(),
     quotaTier,
@@ -282,9 +327,77 @@ export function createDefaultDailySprintProgress(
     masteredSpellingIds: [],
     masteredGrammarIds: [],
     masteredSynonymIds: [],
+    synonymDailyCount: DEFAULT_SYNONYM_DAILY_COUNT,
+    synonymDailyCountUpdatedAt: 0,
+    synonymRotationAnchorDateKey: anchor.dateKey,
+    synonymRotationAnchorOffset: anchor.offset,
+    synonymRotationAnchorCycle: anchor.cycle,
+    synonymRotationLegacyCycle: anchor.legacyCycle,
     reviewQueueIds: [],
     reviewSchedule: {},
     lastExamSummary: null
+  };
+}
+
+function sanitizeSynonymPreference(r: Partial<DailySprintProgressState>) {
+  const legacy = legacySynonymRotationAnchor();
+  const intOr = (v: unknown, fallback: number, min: number, max: number) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.trunc(v))) : fallback;
+  const anchorDateKey =
+    typeof r.synonymRotationAnchorDateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.synonymRotationAnchorDateKey)
+      ? r.synonymRotationAnchorDateKey
+      : legacy.dateKey;
+  const hasAnchor = anchorDateKey === r.synonymRotationAnchorDateKey;
+  return {
+    synonymDailyCount: sanitizeSynonymDailyCount(r.synonymDailyCount),
+    synonymDailyCountUpdatedAt: intOr(r.synonymDailyCountUpdatedAt, 0, 0, Number.MAX_SAFE_INTEGER),
+    synonymRotationAnchorDateKey: anchorDateKey,
+    synonymRotationAnchorOffset: hasAnchor ? intOr(r.synonymRotationAnchorOffset, legacy.offset, 0, DAILY_SYNONYM_POOL_SIZE - 1) : legacy.offset,
+    synonymRotationAnchorCycle: hasAnchor ? intOr(r.synonymRotationAnchorCycle, legacy.cycle, -100000, 100000) : legacy.cycle,
+    synonymRotationLegacyCycle: hasAnchor ? intOr(r.synonymRotationLegacyCycle, legacy.legacyCycle, -100000, 100000) : legacy.legacyCycle
+  };
+}
+
+export function synonymRotationAnchorOf(state: DailySprintProgressState): RotationAnchor {
+  const clean = sanitizeDailySprintProgress(state);
+  return {
+    dateKey: clean.synonymRotationAnchorDateKey,
+    offset: clean.synonymRotationAnchorOffset,
+    cycle: clean.synonymRotationAnchorCycle,
+    legacyCycle: clean.synonymRotationLegacyCycle
+  };
+}
+
+/**
+ * Changes the daily synonym count. The anchor is re-based to the start
+ * of today under the old count, so today's set resizes from the same
+ * first item and the stream continues without repeats or skips.
+ * Mastered ids are never dropped: if the new count is below what was
+ * already practised today, today-counts cap at the new count and the
+ * surplus ids simply stop counting (they count again if expanded).
+ */
+export function setSynonymDailyCount(
+  state: DailySprintProgressState,
+  count: unknown,
+  now: number = Date.now()
+): DailySprintProgressState {
+  const clean = sanitizeDailySprintProgress(state);
+  const next = sanitizeSynonymDailyCount(count);
+  if (next === clean.synonymDailyCount) return clean;
+  const todayKey = getDhakaDateKey();
+  const start = anchoredRotationPosition(
+    DAILY_SYNONYM_POOL_SIZE,
+    clean.synonymDailyCount,
+    synonymRotationAnchorOf(clean),
+    todayKey
+  );
+  return {
+    ...clean,
+    synonymDailyCount: next,
+    synonymDailyCountUpdatedAt: Math.max(now, clean.synonymDailyCountUpdatedAt + 1),
+    synonymRotationAnchorDateKey: todayKey,
+    synonymRotationAnchorOffset: start.offset,
+    synonymRotationAnchorCycle: start.cycle
   };
 }
 
@@ -292,6 +405,7 @@ export function sanitizeDailySprintProgress(raw: unknown): DailySprintProgressSt
   const todayKey = getTodayDateKey();
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<DailySprintProgressState>;
   const quotaTier: SprintQuotaTier = r.quotaTier === 'light' ? 'light' : 'standard';
+  const synonymPreference = sanitizeSynonymPreference(r);
   const storedDateKey =
     typeof r.dateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.dateKey)
       ? r.dateKey
@@ -339,6 +453,7 @@ export function sanitizeDailySprintProgress(raw: unknown): DailySprintProgressSt
       masteredVocabIds,
       masteredTodayIds,
       masteredTodayDateKey: todayKey,
+      ...synonymPreference,
       reviewQueueIds,
       reviewSchedule,
       lastExamSummary: examForToday
@@ -383,7 +498,8 @@ export function sanitizeDailySprintProgress(raw: unknown): DailySprintProgressSt
     masteredPhraseIds: sanitizeIdArray(r.masteredPhraseIds, 50),
     masteredSpellingIds: sanitizeIdArray(r.masteredSpellingIds, 100),
     masteredGrammarIds: sanitizeIdArray(r.masteredGrammarIds, 50),
-    masteredSynonymIds: sanitizeIdArray(r.masteredSynonymIds, 50),
+    masteredSynonymIds: sanitizeIdArray(r.masteredSynonymIds, 100),
+    ...synonymPreference,
     reviewQueueIds,
     reviewSchedule,
     lastExamSummary: examForToday
@@ -504,7 +620,26 @@ export function mergeDailySprintProgress(
     masteredPhraseIds: unionIds(remote.masteredPhraseIds, local.masteredPhraseIds, 50),
     masteredSpellingIds: unionIds(remote.masteredSpellingIds, local.masteredSpellingIds, 100),
     masteredGrammarIds: unionIds(remote.masteredGrammarIds, local.masteredGrammarIds, 50),
-    masteredSynonymIds: unionIds(remote.masteredSynonymIds ?? [], local.masteredSynonymIds ?? [], 50),
+    masteredSynonymIds: unionIds(remote.masteredSynonymIds ?? [], local.masteredSynonymIds ?? [], 100),
+    // Count + anchor move as one bundle; the newest change wins so a
+    // stale device cannot resurrect an old count or stream position.
+    ...(remote.synonymDailyCountUpdatedAt > local.synonymDailyCountUpdatedAt
+      ? {
+          synonymDailyCount: remote.synonymDailyCount,
+          synonymDailyCountUpdatedAt: remote.synonymDailyCountUpdatedAt,
+          synonymRotationAnchorDateKey: remote.synonymRotationAnchorDateKey,
+          synonymRotationAnchorOffset: remote.synonymRotationAnchorOffset,
+          synonymRotationAnchorCycle: remote.synonymRotationAnchorCycle,
+          synonymRotationLegacyCycle: remote.synonymRotationLegacyCycle
+        }
+      : {
+          synonymDailyCount: local.synonymDailyCount,
+          synonymDailyCountUpdatedAt: local.synonymDailyCountUpdatedAt,
+          synonymRotationAnchorDateKey: local.synonymRotationAnchorDateKey,
+          synonymRotationAnchorOffset: local.synonymRotationAnchorOffset,
+          synonymRotationAnchorCycle: local.synonymRotationAnchorCycle,
+          synonymRotationLegacyCycle: local.synonymRotationLegacyCycle
+        }),
     reviewQueueIds: mergedQueueIds,
     reviewSchedule: mergedSchedule,
     lastExamSummary: mergedExam
@@ -574,7 +709,7 @@ export function deriveDailySprintTodayCounts(
   dailyGoalMinutes: number
 ): DailySprintTodayCounts {
   const clean = sanitizeDailySprintProgress(state);
-  const quota = DAILY_QUOTA_COUNTS[clean.quotaTier];
+  const quota = dailyQuotaCounts(clean.quotaTier, clean.synonymDailyCount);
   const capped = (ids: string[], total: number) => Math.min(total, new Set(ids).size);
   const counts = {
     vocabulary: capped(clean.masteredTodayIds, quota.vocabulary),

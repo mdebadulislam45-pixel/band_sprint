@@ -35,6 +35,7 @@ import {
   DAILY_SPRINT_SYNCED_EVENT,
   isReviewItemDueToday,
   loadDailySprintProgress,
+  synonymRotationAnchorOf,
   syncUnresolvedVaultToDailySprint
 } from '../../utils/dailySprintProgressStore';
 import {
@@ -179,9 +180,11 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
       getRotatedDailySprintPools(sprintState.quotaTier, getDhakaDateKey(), cycleOffset, {
         difficultyTier: sprintIntelligence.activeDifficulty,
         reviewSchedule: sprintState.reviewSchedule,
-        userId: user?.id ?? null
+        userId: user?.id ?? null,
+        synonymDailyCount: sprintState.synonymDailyCount,
+        synonymRotationAnchor: synonymRotationAnchorOf(sprintState)
       }),
-    [cycleOffset, sprintIntelligence.activeDifficulty, sprintState.quotaTier, sprintState.reviewSchedule, user?.id, vaultVersion]
+    [cycleOffset, sprintIntelligence.activeDifficulty, sprintState, user?.id, vaultVersion]
   );
 
   const quotaCounts = useMemo(() => {

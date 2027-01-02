@@ -345,7 +345,7 @@ test('Daily Sprint today counts: no cross-category compensation, stale = empty',
   const counts = deriveDailySprintTodayCounts(state, 30);
   assert.equal(counts.idioms, 10); // capped at quota, surplus compensates nothing
   assert.equal(counts.doneTotal, 11);
-  assert.equal(counts.quotaTotal, 86);
+  assert.equal(counts.quotaTotal, 96); // 86 + default 10 synonyms/day
 
   const stale = { ...state, dateKey: '2020-01-01', masteredTodayDateKey: '2020-01-01' };
   const staleCounts = deriveDailySprintTodayCounts(stale, 30);

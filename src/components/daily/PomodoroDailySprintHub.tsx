@@ -48,8 +48,12 @@ import {
   markVocabMasteredToday,
   recordPomodoroFocus,
   saveDailySprintProgress,
+  setSynonymDailyCount,
+  SynonymDailyCount,
+  synonymRotationAnchorOf,
   toggleMasteredVocab
 } from '../../utils/dailySprintProgressStore';
+import { SynonymDailyCountSelector } from './SynonymDailyCountSelector';
 import {
   BanglaVoiceGender,
   countOfflineAudioPackClips,
@@ -136,9 +140,11 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     () =>
       propPools ??
       getRotatedDailySprintPools(sprintState.quotaTier, getDhakaDateKey(), effectiveCycleOffset, {
-        userId: user?.id ?? null
+        userId: user?.id ?? null,
+        synonymDailyCount: sprintState.synonymDailyCount,
+        synonymRotationAnchor: synonymRotationAnchorOf(sprintState)
       }),
-    [effectiveCycleOffset, propPools, sprintState.quotaTier, user?.id]
+    [effectiveCycleOffset, propPools, sprintState, user?.id]
   );
 
   const [activeTab, setActiveTab] = useState<DailySprintTabId>(
@@ -571,6 +577,16 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     setCardIndexByTab({ vocabulary: 0, idioms: 0, phrases: 0, spelling: 0, grammar: 0, synonyms: 0 });
   };
 
+  const handleSynonymCountChange = (count: SynonymDailyCount) => {
+    if (count === sprintState.synonymDailyCount) return;
+    audioManager.playUiClick('toggle');
+    updateSprintState((prev) => setSynonymDailyCount(prev, count));
+    setCardIndexByTab((prev) => ({ ...prev, synonyms: 0 }));
+    onShowToast?.(
+      `Synonyms set to ${count} per day. Today's set resized from the same start — no repeats.`
+    );
+  };
+
   const handleNextCycle = () => {
     audioManager.playUiClick('toggle');
     const next = (effectiveCycleOffset + 1) % 7;
@@ -939,6 +955,12 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
             · {pools.grammar.length}{' '}
             grammar · {activeSynonymList.length} synonyms — every item carries a Bangla meaning (<span lang="bn">বাংলা অর্থসহ</span>).
           </p>
+          <div className="pt-1 max-w-full">
+            <SynonymDailyCountSelector
+              value={sprintState.synonymDailyCount}
+              onChange={handleSynonymCountChange}
+            />
+          </div>
         </div>
 
         <div className="grid w-full grid-cols-2 gap-2 lg:flex lg:w-auto lg:shrink-0 lg:flex-wrap lg:items-center [&>*]:min-w-0">
@@ -1012,7 +1034,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                   : 'text-[#566664] dark:text-slate-400 hover:text-[#0E1F1E]'
               }`}
             >
-              Standard ({dailyQuotaLabel('standard')})
+              Standard ({dailyQuotaLabel('standard', sprintState.synonymDailyCount)})
             </button>
             <button
               type="button"
@@ -1024,7 +1046,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
                   : 'text-[#566664] dark:text-slate-400 hover:text-[#0E1F1E]'
               }`}
             >
-              Light ({dailyQuotaLabel('light')})
+              Light ({dailyQuotaLabel('light', sprintState.synonymDailyCount)})
             </button>
           </div>
         </div>
@@ -1488,7 +1510,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
         />
       )}
 
-      {/* TAB: DAILY SYNONYMS (10/day paraphrase trainer) */}
+      {/* TAB: DAILY SYNONYMS (learner-chosen count/day paraphrase trainer) */}
       {activeTab === 'synonyms' && (
         <SmartDailyCardTrainer
           testId="sprint-panel-synonyms"

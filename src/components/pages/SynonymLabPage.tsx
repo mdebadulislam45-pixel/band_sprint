@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Search, Volume2, Loader2, AlertTriangle, Check, X } from 'lucide-react';
 import {
   filterSynonymGroups,
@@ -11,6 +11,14 @@ import {
   SynonymSkill
 } from '../../data/synonymBank';
 import { useLexicalVoice } from '../vocab/useLexicalVoice';
+import { SynonymDailyCountSelector } from '../daily/SynonymDailyCountSelector';
+import {
+  DAILY_SPRINT_SYNCED_EVENT,
+  loadDailySprintProgress,
+  saveDailySprintProgress,
+  setSynonymDailyCount,
+  SynonymDailyCount
+} from '../../utils/dailySprintProgressStore';
 
 interface SynonymLabPageProps {
   onBack: () => void;
@@ -35,7 +43,7 @@ export function synonymQuizOptions(group: SynonymGroup, pool: SynonymGroup[]): s
   return [...options.slice(shift), ...options.slice(0, shift)];
 }
 
-export const SynonymLabPage: React.FC<SynonymLabPageProps> = ({ onBack }) => {
+export const SynonymLabPage: React.FC<SynonymLabPageProps> = ({ onBack, onShowToast }) => {
   const [query, setQuery] = useState('');
   const [skill, setSkill] = useState<SynonymSkill | 'All'>('All');
   const [topic, setTopic] = useState('All');
@@ -46,6 +54,24 @@ export const SynonymLabPage: React.FC<SynonymLabPageProps> = ({ onBack }) => {
   const [quizPick, setQuizPick] = useState<string | null>(null);
   const [quizScore, setQuizScore] = useState({ correct: 0, answered: 0 });
   const { voiceTurn, play } = useLexicalVoice();
+  const [synonymDailyCount, setSynonymDailyCountState] = useState<SynonymDailyCount>(
+    () => loadDailySprintProgress().synonymDailyCount
+  );
+  useEffect(() => {
+    const sync = () => setSynonymDailyCountState(loadDailySprintProgress().synonymDailyCount);
+    window.addEventListener(DAILY_SPRINT_SYNCED_EVENT, sync);
+    window.addEventListener('bandsprint_cloud_sync_updated', sync);
+    return () => {
+      window.removeEventListener(DAILY_SPRINT_SYNCED_EVENT, sync);
+      window.removeEventListener('bandsprint_cloud_sync_updated', sync);
+    };
+  }, []);
+  const handleSynonymCountChange = (count: SynonymDailyCount) => {
+    if (count === synonymDailyCount) return;
+    const next = saveDailySprintProgress(setSynonymDailyCount(loadDailySprintProgress(), count));
+    setSynonymDailyCountState(next.synonymDailyCount);
+    onShowToast?.(`Synonyms set to ${count} per day in Daily Sprint.`);
+  };
 
   const filtered = useMemo(
     () => filterSynonymGroups({ query, skill, topic, cefr }),
@@ -85,8 +111,11 @@ export const SynonymLabPage: React.FC<SynonymLabPageProps> = ({ onBack }) => {
           Writing upgrades and natural Speaking alternatives — with nuance, register,{' '}
           <span lang="bn">বাংলা অর্থ</span> and false-synonym traps. Original BandSprint
           content in a Cambridge-style thesaurus format; not official Cambridge material.
-          Daily Sprint gives you 10 groups every day.
+          Daily Sprint gives you {synonymDailyCount} groups every day — you choose how many.
         </p>
+        <div className="pt-2 max-w-full">
+          <SynonymDailyCountSelector dark value={synonymDailyCount} onChange={handleSynonymCountChange} />
+        </div>
       </section>
 
       <section className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center" aria-label="Synonym filters">

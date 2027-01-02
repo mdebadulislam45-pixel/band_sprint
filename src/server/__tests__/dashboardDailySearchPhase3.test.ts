@@ -101,7 +101,7 @@ describe('phase3 daily — targets 20/10/10/30-50 with Bangla', () => {
     for (const rule of pools.grammar) assert.ok(rule.banglaExplanation.trim(), rule.title);
     const hub = read('src/components/daily/PomodoroDailySprintHub.tsx');
     assert.match(hub, /daily-targets-summary/);
-    assert.match(hub, /Standard \(\{dailyQuotaLabel\('standard'\)\}\)/);
+    assert.match(hub, /Standard \(\{dailyQuotaLabel\('standard', sprintState\.synonymDailyCount\)\}\)/);
   });
 
   it('post-sprint exam never floors a low score at Band 6.5 and labels the estimate', () => {

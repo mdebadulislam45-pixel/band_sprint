@@ -223,3 +223,125 @@ export function getDailyRotationMeta(
   const cycle = Math.floor(dayNumber / cycleDays);
   return { cycle, dayInCycle: dayNumber - cycle * cycleDays, cycleDays };
 }
+
+/**
+ * Anchored rotation for a user-variable daily count (synonyms 5–30/day).
+ *
+ * A plain date/count slice repeats or skips items when the count changes
+ * mid-cycle, because the cycle length and slice position both move. The
+ * anchor fixes a stream position (cycle + offset) on a known date; each
+ * later day advances by exactly the current count from that position, so
+ * changing the count resizes today's set from the same start (expand =
+ * same items plus the next unseen ones; shrink = a prefix, mastered ids
+ * outside it are kept in state, just not counted today) and no item
+ * repeats until the whole pool has streamed past. Missed calendar days
+ * advance the stream, matching the existing date-based rotation.
+ *
+ * `legacyCycle` is the cycle whose permutation is the pre-existing
+ * fixed-10/day cycle permutation, so learners who never change the
+ * count keep the exact sets they already had; the following cycle's
+ * head is repaired against that legacy cycle's tail, and later cycles
+ * repair their first `repairWindow` items against the previous cycle's
+ * last `repairWindow`, so a slice crossing a cycle boundary (at most
+ * `repairWindow` items) never contains a duplicate.
+ */
+export interface RotationAnchor {
+  dateKey: string;
+  offset: number;
+  cycle: number;
+  legacyCycle: number;
+}
+
+export interface AnchoredRotationPosition {
+  cycle: number;
+  offset: number;
+}
+
+/** Stream position at the start of `dateKey` (+ dayOffset) for an anchor. */
+export function anchoredRotationPosition(
+  poolSize: number,
+  count: number,
+  anchor: RotationAnchor,
+  dateKey: string,
+  dayOffset: number = 0
+): AnchoredRotationPosition {
+  const days =
+    dayNumberFromDateKey(dateKey) + Math.trunc(dayOffset) - dayNumberFromDateKey(anchor.dateKey);
+  const total = anchor.offset + days * count;
+  const cycleAdvance = Math.floor(total / poolSize);
+  return { cycle: anchor.cycle + cycleAdvance, offset: total - cycleAdvance * poolSize };
+}
+
+function anchoredCyclePermutation(
+  poolSize: number,
+  poolId: string,
+  userId: string,
+  cycle: number,
+  legacyCycle: number,
+  repairWindow: number
+): number[] {
+  if (cycle === legacyCycle) {
+    // Pre-existing fixed-10/day permutation, unchanged.
+    return cyclePermutation(poolSize, 10, poolId, userId, cycle);
+  }
+  const perm = seededPermutation(poolSize, cycleSeed(poolId, userId, cycle));
+  const window = Math.min(repairWindow, Math.floor(poolSize / 2));
+  if (window <= 0) return perm;
+  const prevTail =
+    cycle - 1 === legacyCycle
+      ? cyclePermutation(poolSize, 10, poolId, userId, legacyCycle).slice(-window)
+      : seededPermutation(poolSize, cycleSeed(poolId, userId, cycle - 1)).slice(-window);
+  const prevTailSet = new Set(prevTail);
+  // Swap partners come from the middle only, so this cycle's own tail
+  // stays the raw permutation tail the next cycle repairs against.
+  const partners: number[] = [];
+  for (let pos = window; pos < poolSize - window; pos++) {
+    if (!prevTailSet.has(perm[pos])) partners.push(pos);
+  }
+  let partnerIdx = 0;
+  for (let pos = 0; pos < window; pos++) {
+    if (!prevTailSet.has(perm[pos])) continue;
+    if (partnerIdx >= partners.length) break;
+    const partnerPos = partners[partnerIdx++];
+    const tmp = perm[pos];
+    perm[pos] = perm[partnerPos];
+    perm[partnerPos] = tmp;
+  }
+  return perm;
+}
+
+export function getAnchoredDailyRotationSlice<T>(
+  pool: readonly T[],
+  count: number,
+  options: DailyRotationOptions & { anchor: RotationAnchor; repairWindow?: number }
+): T[] {
+  if (pool.length === 0 || count <= 0) return [];
+  const userId = (options.userId ?? '').trim() || 'guest';
+  const dateKey = options.dateKey ?? getDhakaDateKey();
+  const repairWindow = options.repairWindow ?? count;
+  const { cycle, offset } = anchoredRotationPosition(
+    pool.length,
+    count,
+    options.anchor,
+    dateKey,
+    options.dayOffset ?? 0
+  );
+  const out: T[] = [];
+  let currentCycle = cycle;
+  let currentOffset = offset;
+  while (out.length < count) {
+    const perm = anchoredCyclePermutation(
+      pool.length,
+      options.poolId,
+      userId,
+      currentCycle,
+      options.anchor.legacyCycle,
+      repairWindow
+    );
+    const take = Math.min(count - out.length, pool.length - currentOffset);
+    for (let i = 0; i < take; i++) out.push(pool[perm[currentOffset + i]]);
+    currentCycle += 1;
+    currentOffset = 0;
+  }
+  return out;
+}

@@ -128,7 +128,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       path: '/learn/synonyms',
       title: 'Synonyms & Paraphrase',
       shortName: 'Synonyms',
-      description: 'IELTS paraphrase groups with nuance, register, Bangla meanings and false-synonym traps. Daily Sprint: 10 every day.',
+      description: 'IELTS paraphrase groups with nuance, register, Bangla meanings and false-synonym traps. Daily Sprint: you choose 5–30 every day.',
       icon: Sparkles,
       meta: `${SYNONYM_GROUP_COUNT} groups · 10/day`
     },

@@ -24,7 +24,7 @@ import {
   EXPANSION_VOCAB_WORDS,
   normalizeLexicalTerm
 } from '../data/lexicalExpansion';
-import { getDailyRotationSlice, getDhakaDateKey } from './dailySprintRotation';
+import { getAnchoredDailyRotationSlice, getDailyRotationSlice, getDhakaDateKey, RotationAnchor } from './dailySprintRotation';
 import { IELTS_SYNONYM_GROUPS, SynonymGroup } from '../data/synonymBank';
 export { computeSmartSprintBrief } from './smartSprintBrief';
 export type { SmartSprintBrief, SmartSprintTabId } from './smartSprintBrief';
@@ -36,8 +36,11 @@ import {
 import { IELTS_GRAMMAR_DATA } from '../data/grammarData';
 import { getMistakes } from './vaultStorage';
 import {
-  DAILY_QUOTA_COUNTS,
+  dailyQuotaCounts,
   DailySprintProgressState,
+  legacySynonymRotationAnchor,
+  sanitizeSynonymDailyCount,
+  SynonymDailyCount,
   getTodayDateKey,
   isReviewItemDueToday
 } from './dailySprintProgressStore';
@@ -394,9 +397,12 @@ export function getRotatedDailySprintPools(
     mistakes?: MistakeItem[];
     reviewSchedule?: DailySprintProgressState['reviewSchedule'];
     userId?: string | null;
+    /** Learner-chosen synonyms/day (default 10) + its stream anchor. */
+    synonymDailyCount?: SynonymDailyCount;
+    synonymRotationAnchor?: RotationAnchor;
   }
 ): DailySprintRotatedPools {
-  const quota = DAILY_QUOTA_COUNTS[quotaTier];
+  const quota = dailyQuotaCounts(quotaTier, adaptiveOptions?.synonymDailyCount);
   const vocabCount = quota.vocabulary;
   const idiomCount = quota.idioms;
   const phraseCount = quota.phrases;
@@ -471,7 +477,16 @@ export function getRotatedDailySprintPools(
     phrases: slice(phrasePool, phraseCount, 'phrases'),
     spelling: slice(spellingPool, spellingCount, 'spelling'),
     grammar: prioritizedGrammar.items,
-    synonyms: slice(IELTS_SYNONYM_GROUPS, synonymCount, 'synonyms'),
+    synonyms: getAnchoredDailyRotationSlice(IELTS_SYNONYM_GROUPS, synonymCount, {
+      dateKey,
+      userId,
+      poolId: 'synonyms',
+      dayOffset,
+      // Max choice is the repair window, so a boundary-crossing slice
+      // of any selectable size never duplicates an item.
+      repairWindow: 30,
+      anchor: adaptiveOptions?.synonymRotationAnchor ?? legacySynonymRotationAnchor(dateKey)
+    }),
     // One fresh cue card per day (pool of 4): showing all four daily was
     // the most visible repeat in the Speaking tab.
     speakingCards: slice(DAILY_SPEAKING_CONFIDENCE_CARDS, 1, 'speakingCards'),
