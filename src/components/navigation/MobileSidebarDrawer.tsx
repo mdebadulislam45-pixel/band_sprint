@@ -23,6 +23,7 @@ import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
 import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
 import { prefetchRoute } from '../../router/useAppRouter';
 import { PWAInstallButton } from '../common/PWAInstallButton';
+import { FEATURE_GROUPS, featuresInGroup } from '../../navigation/featureCatalog';
 import {
   ACTIVE_ACCENT_BAR_VARIANTS,
   ACTIVE_PILL_VARIANTS,
@@ -399,21 +400,30 @@ export const MobileSidebarDrawer: React.FC<MobileSidebarDrawerProps> = ({
                   })}
                 </motion.nav>
               </LayoutGroup>
-              <div className="mt-4 space-y-1" aria-label="Learn shortcuts">
-                <div className="px-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#546B68]">Learn</div>
-                {[
-                  { label: 'Coaches & Trainers', route: '/learn/coaches' },
-                  { label: 'Daily Sprint', route: '/learn/daily-sprint' },
-                  { label: 'Study Plan', route: '/learn/study-plan' },
-                  { label: 'Vocabulary', route: '/learn/vocabulary' },
-                ].map((sub) => (
-                  <button key={sub.route} type="button" aria-current={currentPage === sub.route ? 'page' : undefined}
-                    onClick={() => { onNavigate(sub.route); onClose(); }}
-                    className={`w-full min-h-[44px] px-3 py-2 rounded-lg text-left text-xs cursor-pointer ${currentPage === sub.route ? 'bg-[#0F4C45] text-white font-bold' : 'text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#11201E]'}`}>
-                    {sub.label}
-                  </button>
-                ))}
-              </div>
+              {/* Every feature, grouped exactly like search and the
+                  home finder — the drawer is the mobile feature map. */}
+              {FEATURE_GROUPS.map((group) => (
+                <div key={group.id} className="mt-4 space-y-1" aria-label={`${group.label} features`}>
+                  <div className="px-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#546B68] dark:text-[#96B0AC]">
+                    {group.label} <span lang="bn" className="normal-case font-medium">· {group.bangla}</span>
+                  </div>
+                  {featuresInGroup(group.id).filter((entry) => !entry.hub).map((entry) => (
+                    <button
+                      key={entry.path}
+                      type="button"
+                      data-feature-path={entry.path}
+                      aria-current={currentPage === entry.path ? 'page' : undefined}
+                      onClick={() => { onNavigate(entry.path); onClose(); }}
+                      onMouseEnter={() => prefetchRoute(entry.path)}
+                      onFocus={() => prefetchRoute(entry.path)}
+                      className={`w-full min-h-[44px] px-3 py-2 rounded-lg text-left cursor-pointer ${currentPage === entry.path ? 'bg-[#0F4C45] text-white font-bold' : 'text-[#0E1F1E] dark:text-[#EEF3F1] hover:bg-[#EEF3F1] dark:hover:bg-[#11201E]'}`}
+                    >
+                      <span className="block text-xs font-semibold break-words">{entry.label}</span>
+                      <span lang="bn" className={`block text-[11px] ${currentPage === entry.path ? 'text-white/80' : 'text-[#546B68] dark:text-[#96B0AC]'}`}>{entry.bangla}</span>
+                    </button>
+                  ))}
+                </div>
+              ))}
             </div>
 
             {/* 3. Pinned Bottom Footer Controls */}

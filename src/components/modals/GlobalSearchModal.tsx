@@ -3,31 +3,17 @@ import {
   Search,
   X,
   BookOpen,
-  MessageSquare,
-  Lightbulb,
-  Headphones,
-  PenTool,
   Mic,
   ArrowRight,
-  Sparkles,
-  Command,
   Sun,
-  Moon,
-  GraduationCap,
-  Archive,
-  Sliders,
-  Calendar,
-  Layers,
-  Check,
-  Download,
-  Settings
+  Moon
 } from 'lucide-react';
 import { VocabCard } from '../../types';
 import { soundManager } from '../../utils/audioEffects';
 import { useTheme } from '../../context/ThemeContext';
 import { getMistakes } from '../../utils/vaultStorage';
 import { deriveVaultCounts } from '../../utils/studentNumbers';
-import { SEARCHABLE_ROUTES } from '../../router/useAppRouter';
+import { FEATURE_CATALOG, FEATURE_GROUPS, searchFeatures } from '../../navigation/featureCatalog';
 import {
   globalSearchDestination,
   stashGlobalSearchTerm
@@ -131,262 +117,79 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
 
   const q = query.trim().toLowerCase();
 
-  // Primary Action Commands (Quick Launcher)
-  const quickCommands = [
-    {
-      id: 'cmd_tutor',
-      title: 'Ask IELTS AI Tutor',
-      sub: 'Open contextual IELTS tutor for questions & advice',
-      icon: GraduationCap,
-      action: () => {
-        window.dispatchEvent(new CustomEvent('open_ai_tutor'));
-        onClose();
-      },
-      category: 'AI Assistant',
-      badge: 'Interactive',
-      keywords: 'barnaby tutor ask mentor ai coach companion help',
-      path: '/practice/ai-tools'
-    },
-    {
-      id: 'cmd_theme',
-      title: `Switch to ${resolvedTheme === 'dark' ? 'Light' : 'Dark'} Mode`,
-      sub: 'Toggle dashboard appearance',
-      icon: resolvedTheme === 'dark' ? Sun : Moon,
-      action: () => {
-        toggleTheme();
-        soundManager.playBeep(640, 0.04);
-        onClose();
-      },
-      category: 'Preferences',
-      badge: 'Theme'
-    },
-    {
-      id: 'cmd_listening',
-      title: 'Listening',
-      sub: '40 Questions · Studio voices when available, labelled device-voice fallback · Auto-Check',
-      icon: Headphones,
-      action: () => {
-        onNavigate('listening');
-        onClose();
-      },
-      category: 'Practice Arena'
-    },
-    {
-      id: 'cmd_coaches',
-      title: 'Coaches & Trainers',
-      sub: 'Speaking partner, pronunciation heatmap, rewrite coach, dictation, adaptive plan',
-      icon: Sparkles,
-      action: () => { onNavigate('/learn/coaches'); onClose(); },
-      category: 'Learn',
-      badge: 'Free',
-      keywords: 'partner voice speaking partner accent trainer',
-      path: '/learn/coaches'
-    },
-    {
-      id: 'cmd_community',
-      title: 'Report, Friends & Sharing',
-      sub: 'Full mock PDF report, teacher/parent share link, accessibility',
-      icon: Layers,
-      action: () => { onNavigate('/progress/community'); onClose(); },
-      category: 'Progress',
-      badge: 'Free'
-    },
-    {
-      id: 'cmd_voice_studio',
-      title: 'Voice Studio & Accent Settings',
-      sub: 'Examiner accent & Barnaby voice settings — studio voices when available, device fallback labelled',
-      icon: Mic,
-      action: () => { onNavigate('/profile/settings'); onClose(); },
-      category: 'Profile',
-      keywords: 'voice studio accent settings partner voice profile examiner',
-      path: '/profile/settings'
-    },
-    {
-      id: 'cmd_notifications',
-      title: 'Barnaby Reminders & Mobile Number',
-      sub: 'Notification categories, quiet hours, push opt-in, optional BD mobile',
-      icon: Sliders,
-      action: () => { onNavigate('/profile/settings'); onClose(); },
-      category: 'Preferences',
-      keywords: 'settings notifications reminders voice accent studio',
-      path: '/profile/settings'
-    },
-    {
-      id: 'cmd_settings',
-      title: 'App Settings',
-      sub: 'Voice & accent settings, Barnaby, reminders, theme and install — in Profile settings',
-      icon: Settings,
-      action: () => { onNavigate('/profile/settings'); onClose(); },
-      category: 'Preferences',
-      keywords: 'settings preferences profile voice barnaby notifications reminders theme dark mode install',
-      path: '/profile/settings'
-    },
-    {
-      id: 'cmd_install',
-      title: 'Install BandSprint App',
-      sub: 'Add to home screen — install button in Profile settings',
-      icon: Download,
-      action: () => { onNavigate('/profile/settings'); onClose(); },
-      category: 'Preferences',
-      badge: 'PWA',
-      keywords: 'install app pwa offline download home screen add to home screen',
-      path: '/profile/settings'
-    },
-    {
-      id: 'cmd_exam_rooms',
-      title: 'CD Exam Rooms — Full Mock Tests',
-      sub: 'Timed computer-delivered Listening, Reading, Writing & Speaking rooms',
-      icon: GraduationCap,
-      action: () => { onNavigate('/practice/mock-tests'); onClose(); },
-      category: 'Practice Arena',
-      keywords: 'exam room exam rooms cd exam computer delivered mock test timed simulator',
-      path: '/practice/mock-tests'
-    },
-    {
-      id: 'cmd_barnaby',
-      title: 'Barnaby — Tutor, Voice & Badges',
-      sub: 'Ask the AI tutor, set Barnaby voice/reminders, or see Barnaby badges',
-      icon: Sparkles,
-      action: () => { onNavigate('/practice/ai-tools'); onClose(); },
-      category: 'AI Assistant',
-      keywords: 'barnaby companion tutor voice badges reminders mascot',
-      path: '/practice/ai-tools'
-    },
-    {
-      id: 'cmd_reading',
-      title: 'Reading',
-      sub: 'True/False/Not Given, Headings & Speed Reader',
-      icon: BookOpen,
-      action: () => {
-        onNavigate('reading');
-        onClose();
-      },
-      category: 'Practice Arena'
-    },
-    {
-      id: 'cmd_speaking',
-      title: 'Speaking & Cue Cards',
-      sub: 'Part 1, Part 2 Monologue & Part 3 Discussion',
-      icon: Mic,
-      action: () => {
-        onNavigate('speaking');
-        onClose();
-      },
-      category: 'Practice Arena',
-      keywords: 'voice partner speaking accent cue cards',
-      path: '/practice/speaking'
-    },
-    {
-      id: 'cmd_writing',
-      title: 'Writing Suite (Task 1 & Task 2)',
-      sub: 'Instant Criterion Evaluation & PESTLE Matrix',
-      icon: PenTool,
-      action: () => {
-        onNavigate('writing');
-        onClose();
-      },
-      category: 'Practice Arena'
-    },
-    {
-      id: 'cmd_vault',
-      title: `Mistake Vault (${unmasteredCount} Unmastered)`,
-      sub: 'Spaced repetition drills on your past errors',
-      icon: Archive,
-      action: () => {
-        window.dispatchEvent(new CustomEvent('open_vault_modal'));
-        onClose();
-      },
-      category: 'Targeted Drills',
-      badge: `${unmasteredCount}`
-    },
-    {
-      id: 'cmd_shadowing',
-      title: 'British Shadowing',
-      sub: 'Listen & repeat with waveform alignment — studio voice when available, device fallback labelled',
-      icon: Headphones,
-      action: () => {
-        onNavigate('shadowing');
-        onClose();
-      },
-      category: 'English Fluency',
-      keywords: 'voice studio accent pronunciation shadowing',
-      path: '/learn/shadowing'
-    },
-    {
-      id: 'cmd_modelanswers',
-      title: 'Model Answers (Band 9 target)',
-      sub: 'Official examiner samples for Task 1 and Task 2',
-      icon: BookOpen,
-      action: () => {
-        onNavigate('modelanswers');
-        onClose();
-      },
-      category: 'Study Resources'
-    },
-    {
-      id: 'cmd_roadmap',
-      title: '30-Day Master Roadmap',
-      sub: 'Day-by-day preparation schedule with checklist',
-      icon: Calendar,
-      action: () => {
-        onNavigate('studyplan');
-        onClose();
-      },
-      category: 'Study Resources'
-    }
-  ];
-
-  // Every real route is searchable — coverage comes from the router's
-  // own map, so a new page can never be missing from search again.
-  const coveredPaths = new Set([
-    '/practice/listening', '/learn/coaches', '/progress/community',
-    '/profile/settings', '/practice/reading', '/practice/speaking',
-    '/practice/writing', '/learn/shadowing', '/learn/model-answers',
-    '/learn/study-plan'
-  ]);
-  const routeCommands = SEARCHABLE_ROUTES.filter((r) => !coveredPaths.has(r.path)).map((r) => ({
-    id: `route_${r.path}`,
-    title: r.title,
-    sub: `${r.hub.charAt(0).toUpperCase()}${r.hub.slice(1)} · ${r.path}`,
+  // One catalog drives search: every feature exactly once, grouped,
+  // plain label + Bangla subtitle, English/Bangla keywords. No
+  // hand-written quick commands duplicating feature routes.
+  const groupLabel = (id: string) =>
+    FEATURE_GROUPS.find((group) => group.id === id)?.label || id;
+  const featureCommands = (q
+    ? searchFeatures(query, 30)
+    : FEATURE_CATALOG.filter((entry) =>
+        ['start', 'daily', 'exam'].includes(entry.group) && !entry.hub
+      )
+  ).map((entry) => ({
+    id: `feature_${entry.path}`,
+    title: entry.label,
+    sub: entry.path === '/progress/mistakes'
+      ? `${entry.bangla} · ${unmasteredCount} to review · ${entry.description}`
+      : entry.path === '/practice/listening'
+        ? `${entry.bangla} · Studio voices when available, labelled device-voice fallback`
+        : `${entry.bangla} · ${entry.description}`,
     icon: BookOpen,
-    action: () => { onNavigate(r.path); onClose(); },
-    category: r.hub.charAt(0).toUpperCase() + r.hub.slice(1),
+    action: () => { onNavigate(entry.path); onClose(); },
+    category: groupLabel(entry.group),
     badge: undefined as string | undefined,
-    keywords: r.keywords || '',
-    path: r.path
+    keywords: entry.keywords,
+    path: entry.path
   }));
+  // The one non-route action: appearance. Everything else is a feature.
+  const themeCommand = {
+    id: 'cmd_theme',
+    title: `Switch to ${resolvedTheme === 'dark' ? 'Light' : 'Dark'} Mode`,
+    sub: 'Toggle dashboard appearance',
+    icon: resolvedTheme === 'dark' ? Sun : Moon,
+    action: () => {
+      toggleTheme();
+      soundManager.playBeep(640, 0.04);
+      onClose();
+    },
+    category: 'Account & Help',
+    badge: 'Theme' as string | undefined,
+    keywords: 'theme dark light mode appearance',
+    path: ''
+  };
   // Speaking partners are searchable by name/title/accent ("Clara" finds
   // Dr. Clara Sterling). Results land on the selection page, where the
   // per-card AI label sits before Call — never straight into a call.
-  const partnerCommands = PARTNER_SEARCH_INDEX.map((p) => ({
-    id: `partner_${p.id}`,
-    title: `${p.name} — AI speaking partner`,
-    sub: `${p.title} · ${p.accent} voice · choose & call from Speaking Partners`,
-    icon: Mic,
-    action: () => { onNavigate(PARTNER_SEARCH_DESTINATION); onClose(); },
-    category: 'Speaking Partners',
-    badge: 'AI' as string | undefined,
-    keywords: `partner call ai speaking ${p.name} ${p.title} ${p.accent}`,
-    path: PARTNER_SEARCH_DESTINATION
-  }));
-  const allCommands = [...quickCommands, ...partnerCommands, ...routeCommands];
-
-  // Filter commands: title/sub/category plus keywords and route path,
-  // so 'voice' finds the voice studio/profile settings and 'partner'
-  // finds speaking partners even though neither word is in every title.
-  // Multi-word queries match token by token ('voice studio').
-  const queryTokens = q.split(/\s+/).filter(Boolean);
-  const filteredCommands = (q ? allCommands : quickCommands).filter((c) => {
-    if (!q) return true;
-    const haystack = [
-      c.title,
-      c.sub,
-      c.category,
-      'keywords' in c ? c.keywords || '' : '',
-      'path' in c ? c.path || '' : ''
-    ].join(' ').toLowerCase();
-    return searchTokensMatch(haystack, queryTokens);
-  });
+  const partnerCommands = q
+    ? PARTNER_SEARCH_INDEX.filter((partner) =>
+        searchTokensMatch(
+          `partner call ai speaking ${partner.name} ${partner.title} ${partner.accent}`.toLowerCase(),
+          q.split(/\s+/).filter(Boolean)
+        )
+      ).map((partner) => ({
+        id: `partner_${partner.id}`,
+        title: `${partner.name} — AI speaking partner`,
+        sub: `${partner.title} · ${partner.accent} voice · choose & call from Speaking Partners`,
+        icon: Mic,
+        action: () => { onNavigate(PARTNER_SEARCH_DESTINATION); onClose(); },
+        category: 'Practice',
+        badge: 'AI' as string | undefined,
+        keywords: `partner call ai speaking ${partner.name} ${partner.title} ${partner.accent}`,
+        path: PARTNER_SEARCH_DESTINATION
+      }))
+    : [];
+  const themeMatches = q
+    ? searchTokensMatch(
+        `${themeCommand.title} ${themeCommand.keywords}`.toLowerCase(),
+        q.split(/\s+/).filter(Boolean)
+      )
+    : true;
+  const filteredCommands = [
+    ...featureCommands,
+    ...partnerCommands,
+    ...(themeMatches ? [themeCommand] : [])
+  ];
 
   // Search lexical database (loaded lazily on query). Ranked English
   // + Bangla matching: exact/prefix term and Bangla-meaning hits
@@ -472,7 +275,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
               setSelectedIndex(0);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Search pages, tools, or vocabulary — English or বাংলা অর্থ…"
+            placeholder="Find a feature or word — English or বাংলা অর্থ…"
             className="w-full pl-11 pr-16 sm:pr-28 py-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400"
           />
           <div className="absolute right-3.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
@@ -502,7 +305,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
           {filteredCommands.length > 0 && (
             <div className="space-y-1">
               <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-2 py-0.5 flex items-center justify-between">
-                <span>Quick Actions & Navigation</span>
+                <span>{q ? 'Features' : 'Start Here · Daily Sprint · Exam'}</span>
                 <span className="text-[9px] lowercase font-normal">use ↑↓ to navigate, ↵ to run</span>
               </div>
 
@@ -651,7 +454,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
                 No matching tools or vocabulary found for "{query}".
               </div>
               <p className="text-[11px] text-slate-400 max-w-xs mx-auto">
-                Try "listening", "speaking", "collocations", or a Bangla meaning like "<span lang="bn">কমানো</span>".
+                Try "word meaning", "sentence", "speaking partner", or a Bangla meaning like "<span lang="bn">কমানো</span>".
               </p>
             </div>
           )}

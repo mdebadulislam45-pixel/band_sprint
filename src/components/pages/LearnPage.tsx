@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BookOpen,
   MessageSquareQuote,
@@ -36,6 +36,17 @@ import { BilingualTipsAndTricksPanel } from '../learn/BilingualTipsAndTricksPane
 import { getCurrentUser } from '../../utils/userStorage';
 import { buildMistakeRescueQueue } from '../../utils/mistakeRescueQueue';
 import { prefetchRoute } from '../../router/useAppRouter';
+import { SynonymDailyCountSelector } from '../daily/SynonymDailyCountSelector';
+import { SentenceStructureDailyCountSelector } from '../daily/SentenceStructureDailyCountSelector';
+import {
+  DAILY_SPRINT_SYNCED_EVENT,
+  loadDailySprintProgress,
+  saveDailySprintProgress,
+  setSentenceStructureDailyCount,
+  setSynonymDailyCount,
+  type SentenceStructureDailyCount,
+  type SynonymDailyCount
+} from '../../utils/dailySprintProgressStore';
 
 interface LearnItem {
   id: string;
@@ -65,6 +76,25 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
     return () => window.clearTimeout(timer);
   }, []);
   const diagnostic = loadDiagnosticResult();
+  const [synonymDailyCount, setSynonymDailyCountState] = useState<SynonymDailyCount>(
+    () => loadDailySprintProgress().synonymDailyCount
+  );
+  const [sentenceDailyCount, setSentenceDailyCountState] = useState<SentenceStructureDailyCount>(
+    () => loadDailySprintProgress().sentenceStructureDailyCount
+  );
+  useEffect(() => {
+    const sync = () => {
+      const progress = loadDailySprintProgress();
+      setSynonymDailyCountState(progress.synonymDailyCount);
+      setSentenceDailyCountState(progress.sentenceStructureDailyCount);
+    };
+    window.addEventListener(DAILY_SPRINT_SYNCED_EVENT, sync);
+    window.addEventListener('bandsprint_cloud_sync_updated', sync);
+    return () => {
+      window.removeEventListener(DAILY_SPRINT_SYNCED_EVENT, sync);
+      window.removeEventListener('bandsprint_cloud_sync_updated', sync);
+    };
+  }, []);
   const user = getCurrentUser();
   const rescueSummary = (() => {
     try {
@@ -82,7 +112,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
     {
       id: 'daily-sprint',
       path: '/learn/daily-sprint',
-      title: 'Pomodoro & Daily Sprint',
+      title: 'Daily Sprint',
       shortName: 'Daily Sprint',
       description: 'Timed Pomodoro sprints: daily quota pools (Vocab 20 · Idioms 10 · Phrases 10 · Spelling 40 · Grammar 6 · Synonyms 10 · Sentence structures 10 standard) with Bangla meanings + Mastery Exam.',
       icon: Target,
@@ -91,8 +121,8 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
     {
       id: 'coaches',
       path: '/learn/coaches',
-      title: 'Coaches & Trainers',
-      shortName: 'Coaches',
+      title: 'Speaking Coaches',
+      shortName: 'Speaking Coaches',
       description: 'AI speaking partners you can call, plus pronunciation heatmap, writing rewrite coach, reading speed, dictation/shadowing, Vault SRS queue, adaptive plan, speaking simulator, map & headings trainers.',
       icon: Target,
       meta: 'Speaking partners · Free'
@@ -100,7 +130,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
     {
       id: 'vocabulary',
       path: '/learn/vocabulary',
-      title: 'Vocabulary',
+      title: 'Vocabulary (Word Meanings)',
       shortName: 'Vocabulary',
       description: 'Mostly B2–C1 words, phrases and idioms with Bangla meanings and spaced review.',
       icon: BookOpen,
@@ -109,9 +139,9 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
     {
       id: 'phrases',
       path: '/learn/phrases',
-      title: 'Useful phrase packs',
-      shortName: 'Phrase packs',
-      description: 'Useful phrase packs for essays & speaking — a separate set from the larger Vocabulary phrase bank.',
+      title: 'Useful Phrases',
+      shortName: 'Useful Phrases',
+      description: 'Useful phrases for essays & speaking — a separate set from the larger Vocabulary phrase bank.',
       icon: MessageSquareQuote,
       meta: `${USEFUL_PHRASE_COUNT} phrases`
     },
@@ -127,11 +157,11 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
     {
       id: 'synonyms',
       path: '/learn/synonyms',
-      title: 'Synonyms & Paraphrase',
+      title: 'Synonyms (Same-Meaning Words)',
       shortName: 'Synonyms',
       description: 'IELTS paraphrase groups with nuance, register, Bangla meanings and false-synonym traps. Daily Sprint: you choose 5–30 every day.',
       icon: Sparkles,
-      meta: `${SYNONYM_GROUP_COUNT} groups · 10/day`
+      meta: `${SYNONYM_GROUP_COUNT} groups · ${synonymDailyCount}/day`
     },
     {
       id: 'sentence-structures',
@@ -140,13 +170,13 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       shortName: 'Sentence Structures',
       description: 'Complex, conditional, passive, cleft and Task 1/2 patterns with Bangla explanations, punctuation/capital drills and typing practice. Daily Sprint: you choose 5–30 every day.',
       icon: PenTool,
-      meta: `${SENTENCE_STRUCTURE_COUNT} patterns · 10/day`
+      meta: `${SENTENCE_STRUCTURE_COUNT} patterns · ${sentenceDailyCount}/day`
     },
     {
       id: 'collocations',
       path: '/learn/collocations',
-      title: 'Academic Collocations',
-      shortName: 'Collocations',
+      title: 'Word Pairs (Collocations)',
+      shortName: 'Word Pairs',
       description: 'Natural verb, adjective and noun pairings for academic writing and speaking.',
       icon: Sparkles,
       meta: `${ACADEMIC_COLLOCATION_COUNT} pairings`
@@ -154,7 +184,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
     {
       id: 'grammar',
       path: '/learn/grammar',
-      title: 'Grammar',
+      title: 'Grammar Rules',
       shortName: 'Grammar',
       description: 'Complex clauses, passive voice, conditionals, and common error drills.',
       icon: PenTool,
@@ -175,8 +205,8 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
     {
       id: 'shadowing',
       path: '/learn/shadowing',
-      title: 'Shadowing & Pronunciation',
-      shortName: 'Shadowing',
+      title: 'Pronunciation & Shadowing',
+      shortName: 'Pronunciation',
       description: 'British cadence shadowing, word stress drills, and connected speech practice.',
       icon: Mic,
       meta: 'Pronunciation'
@@ -184,7 +214,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
     {
       id: 'model-answers',
       path: '/learn/model-answers',
-      title: 'Model Answers (Band 9 target)',
+      title: 'Model Answers',
       shortName: 'Model Answers',
       description: `Annotated Writing Task 1 & Task 2 samples (${MODEL_ANSWER_FULL_LENGTH_COUNT} full-length, ${MODEL_ANSWER_COUNT - MODEL_ANSWER_FULL_LENGTH_COUNT} shortened) — no Speaking samples in this set.`,
       icon: Award,
@@ -193,8 +223,8 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
     {
       id: 'band-descriptors',
       path: '/learn/band-descriptors',
-      title: 'Band Descriptors',
-      shortName: 'Descriptors',
+      title: 'How Bands Are Marked',
+      shortName: 'Band Marking',
       description: 'Clear breakdown of Task Response, Coherence, Vocabulary, Grammar, Fluency, and Pronunciation criteria.',
       icon: FileText,
       meta: 'Rubrics'
@@ -202,7 +232,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
     {
       id: 'bangla-guide',
       path: '/learn/bangla-guide',
-      title: 'Bangla IELTS Guide',
+      title: 'IELTS Guide in Bangla',
       shortName: 'Bangla Guide',
       description: 'Bilingual strategies and clear exam explanations written for Bangladeshi learners.',
       icon: Globe,
@@ -211,11 +241,47 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
     {
       id: 'beginner-101',
       path: '/learn/beginner-101',
-      title: 'Beginner 101 Guide',
-      shortName: 'Beginner 101',
+      title: 'IELTS for Beginners',
+      shortName: 'Beginners',
       description: 'First-time test orientation: paper format, timing rules, and band scaling.',
       icon: Sliders,
       meta: 'Orientation'
+    },
+    {
+      id: 'speaking-partners',
+      path: '/learn/coaches/partners',
+      title: 'Speaking Partners',
+      shortName: 'Speaking Partners',
+      description: 'Choose a partner and practise a real speaking call.',
+      icon: Mic,
+      meta: 'Call practice'
+    },
+    {
+      id: 'slide-guide',
+      path: '/learn/slide-guide',
+      title: 'Visual Lessons',
+      shortName: 'Visual Lessons',
+      description: 'Short visual lessons on key IELTS skills.',
+      icon: Layers,
+      meta: 'Slides'
+    },
+    {
+      id: 'task1-visualizer',
+      path: '/learn/task1-visualizer',
+      title: 'Task 1 Chart Practice',
+      shortName: 'Task 1 Charts',
+      description: 'Understand graphs, tables, maps and processes.',
+      icon: FileText,
+      meta: 'Writing Task 1'
+    },
+    {
+      id: 'argument-matrix',
+      path: '/learn/argument-matrix',
+      title: 'Task 2 Idea Planner',
+      shortName: 'Task 2 Ideas',
+      description: 'Plan essay ideas and arguments before you write.',
+      icon: PenTool,
+      meta: 'Writing Task 2'
     }
   ];
 
@@ -275,6 +341,37 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
         <p className="text-xs sm:text-sm text-[#EEF3F1]/80 leading-relaxed max-w-2xl">
           Every deck, grammar rule, spelling drill, and bilingual guide is free to study at your own pace. Start with the ~10-minute diagnostic (estimate) if you have not mapped your weakest skill yet.
         </p>
+      </section>
+
+      {/* Daily amounts, visible where students look for the tools */}
+      <section
+        aria-label="Daily Sprint amounts"
+        className="rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-4 space-y-3"
+      >
+        <div>
+          <h2 className="font-display text-base font-bold text-[#0E1F1E] dark:text-white">
+            How many every day?
+          </h2>
+          <p className="text-xs text-[#566664] dark:text-slate-400">
+            Choose your Daily Sprint amount. <span lang="bn">প্রতিদিন কতগুলো অনুশীলন করবেন, বেছে নিন।</span>
+          </p>
+        </div>
+        <div className="flex flex-col gap-2">
+          <SynonymDailyCountSelector
+            value={synonymDailyCount}
+            onChange={(count) => {
+              const next = saveDailySprintProgress(setSynonymDailyCount(loadDailySprintProgress(), count));
+              setSynonymDailyCountState(next.synonymDailyCount);
+            }}
+          />
+          <SentenceStructureDailyCountSelector
+            value={sentenceDailyCount}
+            onChange={(count) => {
+              const next = saveDailySprintProgress(setSentenceStructureDailyCount(loadDailySprintProgress(), count));
+              setSentenceDailyCountState(next.sentenceStructureDailyCount);
+            }}
+          />
+        </div>
       </section>
 
       {/* Labs first: language foundations */}

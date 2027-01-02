@@ -32,13 +32,13 @@ describe('global search routes/actions are not dead ends', () => {
     assert.equal(paths.filter((p) => p === '/progress/mistakes').length, 1);
     // Selection page (the real entry to a partner call) is searchable.
     assert.ok(paths.includes('/learn/coaches/partners'));
-    assert.ok(SEARCHABLE_ROUTES.length >= ALL_ROUTES.length - 4);
+    assert.ok(SEARCHABLE_ROUTES.length >= ALL_ROUTES.length - 5);
     for (const r of SEARCHABLE_ROUTES) assert.ok(isKnownRoute(r.path), r.path);
   });
 
   it('modal uses searchable routes and never claims "no matches" while vocab loads/fails', () => {
     const modal = read('src/components/modals/GlobalSearchModal.tsx');
-    assert.match(modal, /SEARCHABLE_ROUTES/);
+    assert.match(modal, /searchFeatures/);
     assert.doesNotMatch(modal, /ALL_ROUTES\.filter/);
     assert.match(modal, /vocabState === 'loading'/);
     assert.match(modal, /Searching vocabulary/);

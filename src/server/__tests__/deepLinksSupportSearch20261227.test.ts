@@ -129,10 +129,9 @@ test('public /support page: signed-out render, honest contact, footer link', () 
 
 test("global search: 'voice' finds voice studio/profile via keywords and path", () => {
   const modal = read('src/components/modals/GlobalSearchModal.tsx');
-  assert.match(modal, /cmd_voice_studio/);
-  assert.match(modal, /keywords: r\.keywords \|\| ''/);
-  assert.match(modal, /path: r\.path/);
-  assert.match(modal, /searchTokensMatch\(haystack, queryTokens\)/); // token match extracted to globalSearchVocab
+  assert.match(modal, /searchFeatures\(query, 30\)/); // one catalog, no duplicate quick commands
+  assert.match(modal, /keywords: entry\.keywords/);
+  assert.match(modal, /path: entry\.path/);
 
   const searchable = SEARCHABLE_ROUTES.map(
     (r) => `${r.title} ${r.path} ${r.keywords || ''}`.toLowerCase()

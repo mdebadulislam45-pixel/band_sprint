@@ -17,6 +17,7 @@ import { audioShell as audioManager } from '../../services/audioShell';
 import { BandSprintMark } from '../common/BandSprintMark';
 import { MainDestination, prefetchRoute } from '../../router/useAppRouter';
 import { PWAInstallButton } from '../common/PWAInstallButton';
+import { FEATURE_CATALOG, type FeatureGroupId } from '../../navigation/featureCatalog';
 
 interface DesktopSidebarProps {
   activeHub: MainDestination;
@@ -46,68 +47,48 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
   onSignOut
 }) => {
   
+  // Sub-items come from the one feature catalog (same grouping as
+  // search, the home finder and the mobile drawer), so no feature
+  // is missing from the sidebar.
+  const subItemsFor = (groups: FeatureGroupId[]): SubNavItem[] =>
+    FEATURE_CATALOG.filter((entry) => groups.includes(entry.group) && !entry.hub)
+      .map((entry) => ({ label: entry.label, path: entry.path }));
+
   const navItems: NavDestination[] = [
     {
       id: 'home',
       label: 'Home',
       icon: Home,
-      path: '/'
+      path: '/',
+      subItems: subItemsFor(['start', 'daily'])
     },
     {
       id: 'practice',
       label: 'Practice',
       icon: Target,
       path: '/practice',
-      subItems: [
-        { label: 'Listening', path: '/practice/listening' },
-        { label: 'Reading', path: '/practice/reading' },
-        { label: 'Speed Reading', path: '/practice/speed-reading' },
-        { label: 'Writing', path: '/practice/writing' },
-        { label: 'Speaking', path: '/practice/speaking' },
-        { label: 'Full Mock Tests', path: '/practice/mock-tests' },
-        { label: 'Question Bank', path: '/practice/question-bank' }
-      ]
+      subItems: subItemsFor(['exam', 'practice'])
     },
     {
       id: 'learn',
       label: 'Learn',
       icon: BookOpen,
       path: '/learn',
-      subItems: [
-        { label: 'Vocabulary', path: '/learn/vocabulary' },
-        { label: 'Idioms', path: '/learn/idioms' },
-        { label: 'Phrases & Collocations', path: '/learn/phrases' },
-        { label: 'Spelling', path: '/learn/spelling' },
-        { label: 'Grammar', path: '/learn/grammar' },
-        { label: 'Diagnostic (~10 min est.)', path: '/learn/diagnostic' },
-        { label: 'Coaches & Trainers', path: '/learn/coaches' },
-        { label: 'Study Plan', path: '/learn/study-plan' },
-        { label: 'Daily Sprint', path: '/learn/daily-sprint' }
-      ]
+      subItems: subItemsFor(['daily', 'learn'])
     },
     {
       id: 'progress',
       label: 'Progress',
       icon: BarChart3,
       path: '/progress',
-      subItems: [
-        { label: 'Candidate Analytics', path: '/progress/analytics' },
-        { label: 'Practice History', path: '/progress/history' },
-        { label: 'Sprint Calendar', path: '/progress/calendar' },
-        { label: 'Badges & Rewards', path: '/progress/badges' },
-        { label: 'Mistake Vault', path: '/progress/saved' }
-      ]
+      subItems: subItemsFor(['progress'])
     },
     {
       id: 'profile',
       label: 'Profile',
       icon: User,
       path: '/profile',
-      subItems: [
-        { label: 'Candidate Details', path: '/profile/details' },
-        { label: 'App Settings', path: '/profile/settings' },
-        { label: 'Help & Support', path: '/support' }
-      ]
+      subItems: subItemsFor(['account'])
     }
   ];
 
@@ -286,6 +267,7 @@ export const DesktopSidebar: React.FC<DesktopSidebarProps> = ({
                           transition={SIDEBAR_LAYOUT_SPRING}
                           whileTap={{ scale: 0.98 }}
                           type="button"
+                          aria-current={isSubActive ? 'page' : undefined}
                           onClick={() => {
                             audioManager.playUiClick('tab');
                             onNavigate(sub.path);

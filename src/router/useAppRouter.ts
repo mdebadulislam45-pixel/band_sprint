@@ -208,7 +208,8 @@ export const ALL_ROUTES: RouteInfo[] = Object.values(ROUTE_MAP).filter(
  * Routes global search may offer a student. Excluded, because each is
  * a dead end from search even though the route itself is real:
  * - '/' duplicates '/home'; '/progress/saved' duplicates
- *   '/progress/mistakes' (same page, two identical results).
+ *   '/progress/mistakes'; '/practice/sprint' duplicates
+ *   '/learn/daily-sprint' (same page, two identical results).
  * - '/learn/coaches/partners/call' needs a chosen partner; offered
  *   bare it silently defaults to the first partner instead of the
  *   selection page the student was looking for.
@@ -217,6 +218,7 @@ export const ALL_ROUTES: RouteInfo[] = Object.values(ROUTE_MAP).filter(
  */
 const SEARCH_EXCLUDED_PATHS = new Set([
   '/',
+  '/practice/sprint',
   '/progress/saved',
   '/learn/coaches/partners/call',
   '/progress/admin-analytics'

@@ -41,7 +41,7 @@ describe('Wave 4B — labels tell one story', () => {
     assert.match(bank, /Vocabulary phrase bank/);
     assert.match(bank, /larger set than the Useful phrase packs/);
     assert.match(bank, /phrases\.length/);
-    assert.match(read('src/components/pages/LearnPage.tsx'), /Useful phrase packs/);
+    assert.match(read('src/components/pages/LearnPage.tsx'), /Useful Phrases/);
   });
 
   it('Mistake Rescue queue is labelled separate from the Mistake Vault', () => {

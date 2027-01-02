@@ -32,6 +32,7 @@ import {
 } from '../utils/dailySprintProgressStore';
 import { computeSmartSprintBrief } from '../utils/smartSprintBrief';
 import { ScorePredictorCard } from './home/ScorePredictorCard';
+import { FeatureFinder } from './home/FeatureFinder';
 import {
   loadSprintBudget,
   SPRINT_BUDGET_STORAGE_KEY,
@@ -522,6 +523,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
           targetIsDefault={derivedBands.targetIsDefault}
           onNavigate={onNavigate}
         />
+      </FadeInSection>
+
+      <FadeInSection immediate delay={0.075} y={8}>
+        <FeatureFinder userId={user?.id} onNavigate={onNavigate} />
       </FadeInSection>
 
       {/* =====================================================================

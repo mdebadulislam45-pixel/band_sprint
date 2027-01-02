@@ -59,7 +59,7 @@ test('global search indexes partners: "Clara" finds Dr. Clara Sterling', () => {
   assert.equal(clara[0].name, 'Dr. Clara Sterling');
   assert.equal(PARTNER_SEARCH_DESTINATION, '/learn/coaches/partners');
   const modal = read('src/components/modals/GlobalSearchModal.tsx');
-  assert.match(modal, /PARTNER_SEARCH_INDEX\.map/);
+  assert.match(modal, /PARTNER_SEARCH_INDEX\.filter/);
   assert.match(modal, /AI speaking partner/);
   assert.match(modal, /onNavigate\(PARTNER_SEARCH_DESTINATION\)/);
 });

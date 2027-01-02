@@ -29,7 +29,7 @@ test('global search: "exam room" finds the CD exam rooms and full mocks', () => 
     assert.ok(hits.includes(p), `exam room should find ${p}, got ${hits.join(',')}`);
   }
   const modal = read('src/components/modals/GlobalSearchModal.tsx');
-  assert.match(modal, /id: 'cmd_exam_rooms'/);
+  assert.match(modal, /searchFeatures\(query, 30\)/);
 });
 
 test('global search: install / settings / barnaby / voice are indexed', () => {
@@ -40,9 +40,7 @@ test('global search: install / settings / barnaby / voice are indexed', () => {
   assert.ok(routeHits('voice').includes('/profile/settings'));
   assert.ok(routeHits('home').includes('/home'), 'Home route must be searchable');
   const modal = read('src/components/modals/GlobalSearchModal.tsx');
-  for (const id of ['cmd_install', 'cmd_settings', 'cmd_barnaby']) {
-    assert.match(modal, new RegExp(`id: '${id}'`), id);
-  }
+  assert.match(modal, /feature_\$\{entry\.path\}/); // catalog entries, exactly once
   // Install lands where the real PWAInstallButton lives (Profile settings
   // renders AccentAndVoiceStudioPanel, which contains the install button).
   assert.match(read('src/components/pages/ProfilePage.tsx'), /AccentAndVoiceStudioPanel/);

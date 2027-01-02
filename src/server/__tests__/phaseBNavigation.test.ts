@@ -26,9 +26,9 @@ describe('Phase B1 — five destinations, no nav duplication', () => {
     assert.doesNotMatch(sidebar, /Quick Access/);
     assert.doesNotMatch(sidebar, /sidebar-quick-/);
     assert.doesNotMatch(sidebar, /Pomodoro/);
-    // Mistake Vault appears once: inside Progress sub-items.
-    assert.equal(sidebar.match(/Mistake Vault/g)?.length, 1);
-    assert.match(sidebar, /\{ label: 'Mistake Vault', path: '\/progress\/saved' \}/);
+    // Sub-items come from the one feature catalog, exactly once each.
+    assert.match(sidebar, /FEATURE_CATALOG\.filter/);
+    assert.doesNotMatch(sidebar, /\/progress\/saved/); // canonical /progress/mistakes only
   });
 
   it('top bar has no Daily Sprint or Mistake Vault duplicates', () => {
@@ -42,9 +42,9 @@ describe('Phase B1 — five destinations, no nav duplication', () => {
     const drawer = read('src/components/navigation/MobileSidebarDrawer.tsx');
     const routes = [...drawer.matchAll(/route: '([^']+)'/g)].map((m) => m[1]);
     assert.deepEqual(routes.slice(0, 5), ['/', '/practice', '/learn', '/progress', '/profile']);
-    assert.ok(routes.includes('/learn/coaches'), 'coaches shortcut keeps nav context');
+    // Below the five destinations, the grouped feature map (catalog).
+    assert.match(drawer, /FEATURE_GROUPS\.map/);
     assert.doesNotMatch(drawer, /Pomodoro Daily Sprint/);
-    assert.doesNotMatch(drawer, /Mistake Vault/);
   });
 
   it('practice hub no longer duplicates Pomodoro or AI tools', () => {

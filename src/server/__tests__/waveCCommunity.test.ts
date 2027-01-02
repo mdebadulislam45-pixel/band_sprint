@@ -82,8 +82,7 @@ describe('Wave C accessibility + language', () => {
     const app = fs.readFileSync(path.join(repoRoot, 'src/App.tsx'), 'utf8');
     assert.match(app, /case '\/progress\/community'/);
     const search = fs.readFileSync(path.join(repoRoot, 'src/components/modals/GlobalSearchModal.tsx'), 'utf8');
-    assert.match(search, /cmd_coaches/);
-    assert.match(search, /cmd_community/);
+    assert.match(search, /searchFeatures\(query, 30\)/); // coaches/community via catalog
     const sitemap = fs.readFileSync(path.join(repoRoot, 'public/sitemap.xml'), 'utf8');
     assert.match(sitemap, /learn\/coaches/);
     // /progress/* is a personal, robots-disallowed surface: the served

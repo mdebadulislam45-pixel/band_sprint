@@ -25,6 +25,7 @@ const PWAInstallModal = lazy(() => import('../common/PWAInstallModal').then(m =>
 import { UiSoundToggle } from '../common/UiSoundToggle';
 import { Magnetic } from '../common/PremiumEffects';
 import { BUILD_VERSION, formatBuildVersion } from '../../config/buildVersion';
+import { FEATURE_GROUPS, featureByPath } from '../../navigation/featureCatalog';
 
 export interface AppHeaderProps {
   currentPage: string;
@@ -173,6 +174,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     if (clean === '/learn/vocabulary') return 'Vocabulary';
     if (clean === '/learn/phrases') return 'Useful phrase packs';
     if (clean === '/learn/idioms') return 'Idioms';
+    if (clean === '/learn/synonyms') return 'Synonyms (Same-Meaning Words)';
+    if (clean === '/learn/sentence-structures') return 'Sentence Structures';
     if (clean === '/learn/collocations') return 'Academic Collocations';
     if (clean === '/learn/grammar') return 'Grammar';
     if (clean === '/learn/shadowing') return 'Shadowing & Pronunciation';
@@ -219,6 +222,16 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         { label: 'Learn', path: '/learn' },
         { label: 'Coaches & Trainers', path: '/learn/coaches' }
       ];
+    }
+    const entry = featureByPath(clean);
+    if (entry && !entry.hub) {
+      const group = FEATURE_GROUPS.find((item) => item.id === entry.group);
+      const hubPath =
+        entry.group === 'exam' || entry.group === 'practice' ? '/practice'
+        : entry.group === 'learn' || entry.group === 'daily' || entry.group === 'start' ? '/learn'
+        : entry.group === 'progress' ? '/progress'
+        : '/profile';
+      return [{ label: group?.label || 'Home', path: hubPath }];
     }
     if (clean.startsWith('/practice/')) return [{ label: 'Practice', path: '/practice' }];
     if (clean.startsWith('/learn/')) return [{ label: 'Learn', path: '/learn' }];
@@ -312,7 +325,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           <nav
             aria-label="Breadcrumb"
             data-testid="app-header-breadcrumb"
-            className="hidden xl:flex items-center gap-1.5 text-xs text-[#566664] dark:text-slate-400 pl-3 border-l border-[#D3DDDA] dark:border-[#1F8A70]/35 whitespace-nowrap"
+            className="hidden lg:flex items-center gap-1.5 text-xs text-[#566664] dark:text-slate-400 pl-3 border-l border-[#D3DDDA] dark:border-[#1F8A70]/35 whitespace-nowrap"
           >
             {breadcrumbTrail.map((crumb) => (
               <span key={crumb.path} className="flex items-center gap-1.5">
@@ -342,11 +355,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             onOpenSearch();
           }}
           className="bs-search-expand bs-hover-lift min-w-[44px] min-h-[44px] sm:w-auto sm:px-2.5 rounded-xl bg-white dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/35 text-[#566664] dark:text-slate-300 flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
-          title="Search materials (⌘K)"
-          aria-label="Search materials"
+          title="Find a feature (⌘K)"
+          aria-label="Find a feature"
         >
           <span className="bs-shared-search-icon" aria-hidden="true"><Search className="w-4 h-4" /></span>
-          <span className="bs-search-expand-label hidden xl:inline text-[11px] font-semibold">Search</span>
+          <span className="bs-search-expand-label hidden xl:inline text-[11px] font-semibold">Find a feature</span>
           <span className="hidden xl:inline text-[11px] font-mono text-[#566664]">⌘K</span>
         </button>
 

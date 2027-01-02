@@ -148,7 +148,7 @@ describe('Track A pages — search coverage, a11y, honest labels', () => {
       assert.ok(paths.has(p), p);
     }
     const search = read('src/components/modals/GlobalSearchModal.tsx');
-    assert.match(search, /SEARCHABLE_ROUTES\.filter/);
+    assert.match(search, /searchFeatures\(query, 30\)/);
     assert.match(search, /aria-label="Search pages, tools and vocabulary"/);
     assert.match(search, /role="dialog"/);
     assert.match(search, /aria-label="Close search"/);
