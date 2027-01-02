@@ -44,7 +44,8 @@ service cloud.firestore {
         'achievements',
         'vocabProgress',
         'mistakeRescue',
-        'smartPracticeProgress'
+        'smartPracticeProgress',
+        'streakState'
       ];
     }
 
@@ -141,7 +142,9 @@ service cloud.firestore {
 
     function isValidStudyStatePayload(kind, payload) {
       return payload is map
-        && payload.keys().size() <= 20
+        // 32, not 20: the dailySprintProgress payload alone carries 29
+        // bounded keys, so a 20-key cap rejected every such write.
+        && payload.keys().size() <= 32
         && (
           (kind == 'examSetup'
             && payload.keys().hasOnly(['targetBand', 'examDate', 'examMode', 'mockSetId', 'scope', 'updatedAt'])
@@ -280,6 +283,30 @@ service cloud.firestore {
             && (!('rescuedTodayCount' in payload) || (payload.rescuedTodayCount is number && payload.rescuedTodayCount >= 0 && payload.rescuedTodayCount <= 500))
             && (!('lastSessionDate' in payload) || (payload.lastSessionDate is string && payload.lastSessionDate.size() <= 16))
             && (!('updatedAt' in payload) || (payload.updatedAt is number && payload.updatedAt >= 0)))
+          || (kind == 'streakState'
+            && payload.keys().hasOnly([
+              'totalXp', 'currentStreak', 'longestStreak', 'lastActiveDate',
+              'xpByDate', 'minutesByDate', 'completedMissionsByDate', 'awarded',
+              'streakFreezesAvailable', 'lastFreezeEarnedWeekKey',
+              'lastFreezeMilestoneGranted', 'brokenStreakToRescue',
+              'brokenStreakDate', 'updatedAt', 'battleBest'
+            ])
+            && (!('totalXp' in payload) || (payload.totalXp is number && payload.totalXp >= 0 && payload.totalXp <= 10000000))
+            && (!('currentStreak' in payload) || (payload.currentStreak is number && payload.currentStreak >= 0 && payload.currentStreak <= 36500))
+            && (!('longestStreak' in payload) || (payload.longestStreak is number && payload.longestStreak >= 0 && payload.longestStreak <= 36500))
+            && (!('lastActiveDate' in payload) || payload.lastActiveDate == null || (payload.lastActiveDate is string && payload.lastActiveDate.size() <= 16))
+            && (!('xpByDate' in payload) || (payload.xpByDate is map && payload.xpByDate.keys().size() <= 400))
+            && (!('minutesByDate' in payload) || (payload.minutesByDate is map && payload.minutesByDate.keys().size() <= 400))
+            && (!('completedMissionsByDate' in payload) || (payload.completedMissionsByDate is map && payload.completedMissionsByDate.keys().size() <= 400))
+            && (!('awarded' in payload) || (payload.awarded is map && payload.awarded.keys().size() <= 400))
+            && (!('streakFreezesAvailable' in payload) || (payload.streakFreezesAvailable is number && payload.streakFreezesAvailable >= 0 && payload.streakFreezesAvailable <= 2))
+            && (!('lastFreezeEarnedWeekKey' in payload) || payload.lastFreezeEarnedWeekKey == null || (payload.lastFreezeEarnedWeekKey is string && payload.lastFreezeEarnedWeekKey.size() <= 16))
+            && (!('lastFreezeMilestoneGranted' in payload) || (payload.lastFreezeMilestoneGranted is number && payload.lastFreezeMilestoneGranted >= 0 && payload.lastFreezeMilestoneGranted <= 14))
+            && (!('brokenStreakToRescue' in payload) || (payload.brokenStreakToRescue is number && payload.brokenStreakToRescue >= 0 && payload.brokenStreakToRescue <= 36500))
+            && (!('brokenStreakDate' in payload) || payload.brokenStreakDate == null || (payload.brokenStreakDate is string && payload.brokenStreakDate.size() <= 16))
+            && (!('updatedAt' in payload) || (payload.updatedAt is number && payload.updatedAt >= 0))
+            && (!('battleBest' in payload) || (payload.battleBest is map && payload.battleBest.keys().size() <= 3
+              && payload.battleBest.keys().hasOnly(['synonyms', 'sentences', 'spelling']))))
           || (kind == 'smartPracticeProgress'
             && payload.keys().hasOnly([
               'practiceAttempts', 'byobAttempts', 'typeWiseStats',

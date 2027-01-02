@@ -7,9 +7,20 @@ import { loadDiagnosticResult } from '../../services/diagnosticResultStore';
 import { loadOnboardingSurvey } from '../../services/onboardingSurveyStore';
 import { useExamDate } from '../../services/examDateStore';
 import { PrintablePracticeReportModal } from '../reports/PrintablePracticeReportModal';
-import { aggregateExamHistory } from '../../utils/historyAggregation';
+import { aggregateExamHistory, validateOptionalHalfBand } from '../../utils/historyAggregation';
 import { normalizeCompletedDiagnosticScores } from '../../utils/scorePredictor';
-import { DAILY_SPRINT_SYNCED_EVENT } from '../../utils/dailySprintProgressStore';
+import {
+  DAILY_SPRINT_SYNCED_EVENT,
+  loadDailySprintProgress
+} from '../../utils/dailySprintProgressStore';
+import { deriveJourney } from '../../utils/creativeBundle';
+import {
+  deriveCreativeBandEvidence,
+  deriveCreativeDailyCounts
+} from '../../utils/creativeIntegration';
+import { sanitizeCandidateName } from '../../utils/nameSanitizer';
+import { BandJourneyMap } from '../creative/BandJourneyMap';
+import { ShareProgressCard } from '../creative/ShareProgressCard';
 import {
   AnimatedNumber,
   SPRING_SNAPPY,
@@ -78,6 +89,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   const [activeTab, setActiveTab] = useState<ProgressTab>(initialTab);
   const [showPrintReport, setShowPrintReport] = useState(false);
   const [diagnostic, setDiagnostic] = useState(() => loadDiagnosticResult());
+  const [sprintProgress, setSprintProgress] = useState(() => loadDailySprintProgress());
   const examDateSnapshot = useExamDate(user);
 
   React.useEffect(() => {
@@ -87,6 +99,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   React.useEffect(() => {
     const syncSprint = () => {
       setDiagnostic(loadDiagnosticResult());
+      setSprintProgress(loadDailySprintProgress());
     };
     window.addEventListener(DAILY_SPRINT_SYNCED_EVENT, syncSprint);
     window.addEventListener('bandsprint_cloud_sync_updated', syncSprint);
@@ -153,6 +166,34 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
     basisLabel: derivedBands.basisLabel
   });
   const overallPercentage = readiness.pct ?? 0;
+
+  // Creative Bundle 1: full journey + share card, evidence labelled
+  // the same way as Home (mock-proven only from a completed full
+  // mock overall; diagnostic/survey figures stay estimates).
+  const creativeBand = deriveCreativeBandEvidence({
+    examHistory,
+    diagnosticCreatedAt: normDiagnostic?.createdAt ?? null,
+    currentBandEstimate:
+      overallBand ??
+      validateOptionalHalfBand(user?.progress?.currentBandEstimate, 1.0) ??
+      validateOptionalHalfBand(survey?.currentBand, 1.0)
+  });
+  const creativeDaily = deriveCreativeDailyCounts(
+    sprintProgress,
+    deriveDailyMinutes({
+      diagnosticDailyMinutes: diagnostic?.dailyMinutes,
+      profileDailyMinutes: user?.progress?.dailyMinutes,
+      surveyDailyMinutes: survey?.dailyMinutes
+    })
+  );
+  const creativeJourney = deriveJourney({
+    currentBand: creativeBand.currentBand,
+    targetBand,
+    evidence: creativeBand.evidence,
+    skillBands,
+    dailyDone: creativeDaily.dailyDone,
+    dailyTotal: creativeDaily.dailyTotal
+  });
 
   const tabs: Array<{ id: ProgressTab; label: string }> = [
     { id: 'readiness', label: 'Band & Readiness' },
@@ -269,6 +310,29 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
           </div>
         </div>
       </section>
+
+      {/* Creative Bundle 1: Band Journey Map + Share Progress Card */}
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 items-start min-w-0">
+        <BandJourneyMap
+          journey={creativeJourney}
+          diagnosticHref="/learn/diagnostic"
+          onNavigate={onNavigate}
+          className="lg:col-span-3 min-w-0"
+        />
+        <ShareProgressCard
+          data={{
+            name: user ? sanitizeCandidateName(user.name, user.email) : undefined,
+            streak: streakDays,
+            currentBand: creativeBand.currentBand,
+            evidence: creativeBand.evidence,
+            targetBand,
+            dailyDone: creativeDaily.dailyDone,
+            dailyTotal: creativeDaily.dailyTotal,
+            lang: 'en'
+          }}
+          className="lg:col-span-2 min-w-0"
+        />
+      </div>
 
       {/* Tabbed detail views */}
       <section className="space-y-5 pt-2">

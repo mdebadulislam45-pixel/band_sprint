@@ -14,6 +14,7 @@ import {
   Mic,
   RefreshCw,
   RotateCcw,
+  Snowflake,
   Sparkles,
   Volume2
 } from 'lucide-react';
@@ -26,6 +27,7 @@ const PomodoroDailySprintHub = lazy(() => import('../daily/PomodoroDailySprintHu
 const MistakeRescueSession = lazy(() => import('../daily/MistakeRescueSession').then(m => ({ default: m.MistakeRescueSession })));
 const SpeakingShadowingDrill = lazy(() => import('../daily/SpeakingShadowingDrill').then(m => ({ default: m.SpeakingShadowingDrill })));
 const SmartSprintIntelligenceOverlay = lazy(() => import('../daily/SmartSprintIntelligenceOverlay').then(m => ({ default: m.SmartSprintIntelligenceOverlay })));
+const SprintBattle = lazy(() => import('../creative/SprintBattle').then(m => ({ default: m.SprintBattle })));
 import { DailySprintMissionHub } from '../home/DailySprintMissionHub';
 import { buildMistakeRescueQueue, MISTAKE_RESCUE_SYNCED_EVENT } from '../../utils/mistakeRescueQueue';
 import { audioShell as audioManager } from '../../services/audioShell';
@@ -50,7 +52,12 @@ import {
   DifficultyModePreference,
   loadDifficultyPreference
 } from '../../utils/adaptiveLearningPath';
-import { getStreakState } from '../../services/streakService';
+import {
+  getStreakState,
+  maybeGrantStreakMilestoneFreeze
+} from '../../services/streakService';
+import { deriveStreakRamp } from '../../utils/creativeBundle';
+import { deriveActivitySummary } from '../../utils/studentNumbers';
 import { getDhakaDateKey } from '../../utils/dailySprintRotation';
 // Speech helpers load on the tap that speaks (they pull the audio
 // engine); call sites below are unchanged.
@@ -128,6 +135,15 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
   }, [isIntelligenceOpen]);
 
   useEffect(() => {
+    // Creative Bundle 1: grant any 7/14-day milestone freeze already
+    // earned (idempotent in streakService; no-op once granted).
+    const grant = maybeGrantStreakMilestoneFreeze();
+    if (grant.granted) {
+      setStreakState(grant.state);
+      onShowToast(
+        `Streak freeze earned — your ${grant.milestone}-day streak milestone covers a rest day.`
+      );
+    }
     // Hydrate any unresolved Mistake Vault entries into the Smart Review Queue on load
     const synced = syncUnresolvedVaultToDailySprint(getMistakes());
     setSprintState(synced);
@@ -357,6 +373,18 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
     }
   ];
 
+  // Creative Bundle 1: streak flame + freezes + first-10-days ramp.
+  // Streak days use the shared evidenced-activity derivation (same
+  // number Home/Progress show), freezes from the streak store.
+  const streakDays = deriveActivitySummary({
+    streakState,
+    examHistory: user?.progress?.examHistory || []
+  }).streakDays;
+  const streakRamp = deriveStreakRamp(
+    streakDays,
+    streakState.streakFreezesAvailable || 0
+  );
+
   return (
     <div
       data-testid="daily-sprint-dedicated-page"
@@ -531,6 +559,81 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
           </div>
         </div>
       </section>
+
+      {/* Creative Bundle 1: streak ramp + Sprint Battle */}
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 items-start min-w-0">
+        <section
+          data-testid="daily-streak-ramp"
+          aria-label="Your streak"
+          className="lg:col-span-2 min-w-0 rounded-2xl bg-white dark:bg-[#11201E] border border-[#D3DDDA] dark:border-[#1F8A70]/30 p-4 sm:p-5 space-y-3"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-[#FEF6E8] dark:bg-[#F4A62A]/15 shrink-0">
+              <Flame className="w-6 h-6 text-[#F4A62A]" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-xl font-bold tabular-nums text-[#0E1F1E] dark:text-white leading-tight">
+                {streakDays}-day streak
+              </div>
+              <div className="text-xs text-[#566664] dark:text-slate-400">
+                {streakRamp.phase === 'first-10'
+                  ? `First 10 days · day ${streakRamp.dayInRamp} of 10`
+                  : streakRamp.phase === 'building'
+                    ? 'Habit building'
+                    : 'Established routine'}
+              </div>
+            </div>
+            <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-[#EEF3F1] dark:bg-[#0B1514] border border-[#D3DDDA] dark:border-[#1F8A70]/30 px-2.5 py-1 text-xs font-bold tabular-nums text-[#0F4C45] dark:text-[#6EE7B7] shrink-0">
+              <Snowflake className="w-3.5 h-3.5" aria-hidden="true" />
+              {streakRamp.freezes} freeze{streakRamp.freezes === 1 ? '' : 's'}
+            </span>
+          </div>
+          {streakRamp.phase === 'first-10' && (
+            <div
+              className="flex gap-1"
+              role="progressbar"
+              aria-valuenow={streakRamp.dayInRamp ?? 0}
+              aria-valuemin={0}
+              aria-valuemax={10}
+              aria-label={`Day ${streakRamp.dayInRamp} of your first 10`}
+            >
+              {Array.from({ length: 10 }, (_, i) => (
+                <span
+                  key={i}
+                  aria-hidden="true"
+                  className={`h-1.5 flex-1 rounded-full ${
+                    i < (streakRamp.dayInRamp ?? 0)
+                      ? 'bg-[#F4A62A]'
+                      : 'bg-[#D3DDDA] dark:bg-slate-700'
+                  }`}
+                />
+              ))}
+            </div>
+          )}
+          <p className="text-sm text-[#0E1F1E] dark:text-slate-200 leading-snug">
+            {streakRamp.message}
+          </p>
+          <p lang="bn" className="text-xs text-[#566664] dark:text-slate-400 leading-snug">
+            {streakRamp.bangla}
+          </p>
+          <p className="text-xs text-[#566664] dark:text-slate-400 leading-snug">
+            {streakRamp.freezeHint}
+          </p>
+        </section>
+
+        <div className="lg:col-span-3 min-w-0">
+          <Suspense
+            fallback={
+              <div
+                className="min-h-[240px] rounded-2xl border border-[#D3DDDA] dark:border-[#1F8A70]/30 bg-white dark:bg-[#11201E] animate-pulse"
+                aria-label="Loading Sprint Battle"
+              />
+            }
+          >
+            <SprintBattle />
+          </Suspense>
+        </div>
+      </div>
 
       {showReminderDrawer && (
         <Suspense fallback={<div className="min-h-[240px] rounded-2xl border border-[#D3DDDA] dark:border-[#1F8A70]/30 bg-white dark:bg-[#11201E] animate-pulse" aria-label="Loading panel" />}>

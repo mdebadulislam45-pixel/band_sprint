@@ -66,14 +66,14 @@ const f = (
 
 export const FEATURE_CATALOG: FeatureEntry[] = [
   // ---- Start Here -------------------------------------------------
-  f('/home', 'start', 'Home', 'হোম', 'Today’s plan and your next step.', 'home dashboard start today plan হোম ড্যাশবোর্ড', true),
+  f('/home', 'start', 'Home', 'হোম', 'Today’s plan, your band journey map and your next step.', 'home dashboard start today plan journey map band journey todays plan next step হোম ড্যাশবোর্ড আজকের প্ল্যান যাত্রা ব্যান্ড যাত্রা', true),
   f('/learn/beginner-101', 'start', 'IELTS for Beginners', 'নতুনদের জন্য IELTS', 'What the test is, timing and band scores.', 'beginner new start first time orientation format নতুন শুরু'),
   f('/learn/diagnostic', 'start', 'Check My Level', 'আমার লেভেল যাচাই', 'Short 4-skill check (~10 min est.) to find your weak skill.', 'diagnostic level check test band estimate weak skill লেভেল যাচাই পরীক্ষা'),
   f('/learn/study-plan', 'start', '30-Day Study Plan', '৩০ দিনের পড়ার প্ল্যান', 'Day-by-day checklist to your exam.', 'study plan roadmap schedule 30 day plan পড়ার প্ল্যান রুটিন'),
   f('/learn/bangla-guide', 'start', 'IELTS Guide in Bangla', 'বাংলায় IELTS গাইড', 'Exam strategies explained in Bangla.', 'bangla guide strategy tips বাংলা গাইড কৌশল'),
 
   // ---- Daily Sprint ----------------------------------------------
-  f('/learn/daily-sprint', 'daily', 'Daily Sprint', 'প্রতিদিনের অনুশীলন', 'Today’s words, synonyms, sentences, spelling and review in one place.', 'daily sprint today pomodoro quota streak review প্রতিদিন আজ অনুশীলন'),
+  f('/learn/daily-sprint', 'daily', 'Daily Sprint', 'প্রতিদিনের অনুশীলন', 'Today’s words, synonyms, sentences, spelling, streak flame, freeze and Sprint Battle in one place.', 'daily sprint today pomodoro quota streak flame freeze battle sprint battle game review প্রতিদিন আজ অনুশীলন ধারাবাহিকতা আগুন ফ্রিজ যুদ্ধ খেলা'),
 
   // ---- Exam (strict CD rooms) ------------------------------------
   f('/practice/mock-tests', 'exam', 'Full Mock Test (CD Exam)', 'পূর্ণ মক পরীক্ষা', 'Complete timed computer-delivered mock test.', 'full mock test cd exam computer delivered timed simulator exam room মক পরীক্ষা'),
@@ -116,13 +116,13 @@ export const FEATURE_CATALOG: FeatureEntry[] = [
   f('/learn/argument-matrix', 'learn', 'Task 2 Idea Planner', 'Task 2 আইডিয়া প্ল্যানার', 'Plan essay ideas before you write.', 'task 2 argument matrix idea planner essay plan আইডিয়া'),
 
   // ---- Progress ---------------------------------------------------
-  f('/progress', 'progress', 'My Progress', 'আমার অগ্রগতি', 'Band estimate, streak and readiness.', 'progress band estimate readiness streak অগ্রগতি', true),
+  f('/progress', 'progress', 'My Progress', 'আমার অগ্রগতি', 'Band journey map, estimate, streak, readiness and share card.', 'progress band estimate readiness streak journey map band journey share card অগ্রগতি যাত্রা ব্যান্ড যাত্রা শেয়ার কার্ড', true),
   f('/progress/analytics', 'progress', 'My Results & Charts', 'আমার ফলাফল ও চার্ট', 'Scores and weak areas over time.', 'analytics results charts scores weak areas ফলাফল চার্ট'),
   f('/progress/history', 'progress', 'Past Practice', 'আগের অনুশীলন', 'Everything you practised before.', 'history past practice attempts আগের অনুশীলন'),
-  f('/progress/mistakes', 'progress', 'Mistake Vault (Review Errors)', 'ভুলের খাতা', 'Review and fix your past mistakes.', 'mistake vault errors review wrong answers ভুল সংশোধন'),
+  f('/progress/mistakes', 'progress', 'Mistake Vault (Review Errors)', 'ভুলের খাতা', 'Fight the mistake monster: review and fix your past mistakes.', 'mistake vault errors review wrong answers monster fight battle ভুল সংশোধন দানব যুদ্ধ'),
   f('/progress/calendar', 'progress', 'Study Calendar', 'পড়ার ক্যালেন্ডার', 'Your study days and streak.', 'calendar streak study days ক্যালেন্ডার'),
   f('/progress/badges', 'progress', 'Badges & Rewards', 'ব্যাজ ও পুরস্কার', 'Achievements you earned with Barnaby.', 'badges rewards achievements barnaby ব্যাজ পুরস্কার'),
-  f('/progress/community', 'progress', 'Share Report & Friends', 'রিপোর্ট শেয়ার ও বন্ধু', 'Share a report with teacher or family.', 'community friends share report pdf teacher রিপোর্ট শেয়ার'),
+  f('/progress/community', 'progress', 'Share Report & Friends', 'রিপোর্ট শেয়ার ও বন্ধু', 'Share a progress card or report with teacher or family.', 'community friends share report pdf teacher share card progress card রিপোর্ট শেয়ার অগ্রগতি কার্ড'),
 
   // ---- Account & Help --------------------------------------------
   f('/profile', 'account', 'My Profile', 'আমার প্রোফাইল', 'Your name, target band and exam date.', 'profile account target band exam date প্রোফাইল', true),

@@ -133,6 +133,18 @@ import {
   mergeSmartPracticeState
 } from '../utils/smartPracticeSyncStore';
 import {
+  applyBattleBestRecord,
+  loadBattleBestRecord
+} from '../utils/creativeIntegration';
+import {
+  StreakState,
+  applyMergedStreakState,
+  getStreakState,
+  mergeBattleBestRecords,
+  mergeStreakStates,
+  sanitizeStreakState
+} from './streakService';
+import {
   PRACTICE_10_21_ATTEMPTS_EVENT,
   PRACTICE_PAPER_DRAFTS_EVENT
 } from '../utils/smartTestProgress';
@@ -370,6 +382,27 @@ class FirebaseSyncService {
         if (this.currentUser && detail) {
           this.saveStudyStateToFirestore(this.currentUser.uid, 'dailySprintProgress', detail).catch(() => {});
         }
+      });
+
+      // Streak state (XP/streak/freezes incl. milestone marker) syncs as
+      // its own study-state kind. Debounced: vocab XP can save many
+      // times a minute. Cloud-hydration writes carry fromCloud and are
+      // never echoed back.
+      let streakPushTimer: number | null = null;
+      window.addEventListener('bandsprint_streak_updated', (e: Event) => {
+        const detail = (e as CustomEvent<{ fromCloud?: boolean }>).detail;
+        if (!this.currentUser || detail?.fromCloud) return;
+        if (streakPushTimer !== null) window.clearTimeout(streakPushTimer);
+        streakPushTimer = window.setTimeout(() => {
+          streakPushTimer = null;
+          if (this.currentUser) {
+            this.saveStudyStateToFirestore(
+              this.currentUser.uid,
+              'streakState',
+              getStreakState()
+            ).catch(() => {});
+          }
+        }, 1000);
       });
 
       window.addEventListener(ADAPTIVE_PREFERENCES_SAVED_EVENT, (e: Event) => {
@@ -937,6 +970,14 @@ class FirebaseSyncService {
             const mergedMr = mergeMistakeRescueState(localMr, payload);
             saveMistakeRescueState(mergedMr, { skipCloud: true });
             this.pushMergedIfCloudStale(userId, 'mistakeRescue', mergedMr, payload);
+          } else if (kind === 'streakState') {
+            const mergedStreak = mergeStreakStates(
+              { ...getStreakState(), battleBest: loadBattleBestRecord() },
+              payload
+            );
+            applyMergedStreakState(mergedStreak);
+            applyBattleBestRecord(mergedStreak.battleBest);
+            this.pushMergedIfCloudStale(userId, 'streakState', mergedStreak, payload);
           } else if (kind === 'smartPracticeProgress') {
             const localSmart = loadSmartPracticeState();
             const mergedSmart = mergeSmartPracticeState(localSmart, payload);
@@ -1025,6 +1066,18 @@ class FirebaseSyncService {
               localMr.graduatedKeys.length > 0
             ) {
               this.saveStudyStateToFirestore(userId, 'mistakeRescue', localMr).catch(() => {});
+            }
+          }
+          if (!remoteKinds.has('streakState')) {
+            const localStreak = getStreakState();
+            if (
+              localStreak.totalXp > 0 ||
+              localStreak.currentStreak > 0 ||
+              (localStreak.streakFreezesAvailable || 0) > 0 ||
+              (localStreak.lastFreezeMilestoneGranted || 0) > 0 ||
+              Object.keys(loadBattleBestRecord()).length > 0
+            ) {
+              this.saveStudyStateToFirestore(userId, 'streakState', localStreak).catch(() => {});
             }
           }
           if (!remoteKinds.has('smartPracticeProgress')) {
@@ -1211,6 +1264,27 @@ class FirebaseSyncService {
         lastSessionDate: mr.lastSessionDate,
         updatedAt: mr.updatedAt
       };
+    } else if (kind === 'streakState') {
+      const st = sanitizeStreakState(rawPayload);
+      payload = {
+        totalXp: st.totalXp,
+        currentStreak: st.currentStreak,
+        longestStreak: st.longestStreak,
+        lastActiveDate: st.lastActiveDate,
+        xpByDate: st.xpByDate,
+        minutesByDate: st.minutesByDate,
+        completedMissionsByDate: st.completedMissionsByDate,
+        awarded: st.awarded,
+        streakFreezesAvailable: st.streakFreezesAvailable ?? 0,
+        lastFreezeEarnedWeekKey: st.lastFreezeEarnedWeekKey ?? null,
+        lastFreezeMilestoneGranted: st.lastFreezeMilestoneGranted ?? 0,
+        brokenStreakToRescue: st.brokenStreakToRescue ?? 0,
+        brokenStreakDate: st.brokenStreakDate ?? null,
+        updatedAt: st.updatedAt ?? 0,
+        // Battle bests live in the battle UI's own key; bridge them
+        // onto this payload (max per pool) so they sync cross-device.
+        battleBest: mergeBattleBestRecords(st.battleBest, loadBattleBestRecord())
+      };
     } else if (kind === 'smartPracticeProgress') {
       const sp = sanitizeSmartPracticeState(rawPayload);
       payload = {
@@ -1264,6 +1338,7 @@ class FirebaseSyncService {
       | VocabProgressState
       | MistakeRescueState
       | SmartPracticeSyncState
+      | StreakState
   ): Promise<void> {
     const docRef = doc(db, 'users', userId, 'studyState', kind);
     const path = `users/${userId}/studyState/${kind}`;

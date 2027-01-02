@@ -42,6 +42,10 @@ import { groupDueMistakesByTrap } from '../utils/dashboardBlueprint';
 import { stripMarkdownMarkers } from '../utils/plainText';
 import { speakBritish } from '../utils/britishVoice';
 import { ResponsiveModal } from './common/ResponsiveModal';
+import { deriveMistakeMonster } from '../utils/creativeBundle';
+import { isSampleMistake } from '../utils/studentNumbers';
+import { loadDailySprintProgress } from '../utils/dailySprintProgressStore';
+import { MistakeMonsterCard } from './creative/MistakeMonsterCard';
 
 interface MistakeVaultProps {
   onShowToast: (msg: string) => void;
@@ -169,6 +173,51 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
     () => groupDueMistakesByTrap(mistakes || [], now),
     [mistakes, now]
   );
+
+  // Creative Bundle 1: mistake monster from real vault counts.
+  // `repeated` = open items the Daily Sprint review schedule has
+  // recorded missed more than once (vault_<id> missCount > 1); the
+  // vault's own `repetition` field counts successful SM-2 recalls, so
+  // it is deliberately NOT used as a repeat-miss count.
+  const monster = useMemo(() => {
+    let schedule: Record<string, { missCount?: number }> = {};
+    try {
+      schedule = loadDailySprintProgress().reviewSchedule || {};
+    } catch {
+      schedule = {};
+    }
+    const openItems = (mistakes || []).filter(
+      (m) => m && !m.mastered && !isSampleMistake(m)
+    );
+    const repeated = openItems.filter(
+      (m) => (schedule[`vault_${m.id}`]?.missCount || 0) > 1
+    ).length;
+    return deriveMistakeMonster({
+      open: openItems.length,
+      repeated,
+      mastered: masteredCount,
+      due: dueMistakes.length
+    });
+  }, [mistakes, masteredCount, dueMistakes.length]);
+
+  const handleFightMonster = () => {
+    soundManager.playBeep(620, 0.04);
+    if (dueMistakes.length > 0) {
+      // Start the existing spaced-repetition workout deck.
+      setSm2Index(0);
+      setSm2AnswerRevealed(false);
+      setSm2WorkoutActive(true);
+      document
+        .getElementById('vault-workout-anchor')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      setTabFilter('unresolved');
+      setRootCauseFilter('all');
+      document
+        .getElementById('vault-list-anchor')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   // Filter items according to active tab + optional root-cause trap filter
   const filteredMistakes = (mistakes || []).filter((m) => {
@@ -373,8 +422,12 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
         </div>
       </div>
 
+      {/* Creative Bundle 1: Mistake Monster header (card carries its
+          own Barnaby reaction line) */}
+      <MistakeMonsterCard monster={monster} onFight={handleFightMonster} />
+
       {/* Spaced Repetition Telemetry & Rapid Workout Launcher */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-slate-900 text-white border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div id="vault-workout-anchor" className="scroll-mt-24 p-4 sm:p-5 rounded-2xl bg-slate-900 text-white border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-xs font-mono text-amber-400 font-bold uppercase tracking-wider">
             <Brain className="w-4 h-4" />
@@ -683,7 +736,7 @@ export const MistakeVault: React.FC<MistakeVaultProps> = ({
       )}
 
       {/* Interactive Filter Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 overflow-x-auto scrollbar-none">
+      <div id="vault-list-anchor" className="scroll-mt-24 flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 overflow-x-auto scrollbar-none">
         {[
           { id: 'unresolved', label: `All Unresolved (${unresolvedCount})`, icon: AlertTriangle },
           { id: 'sm2_due', label: `Vault Due Now (${dueMistakes.length})`, icon: Clock },

@@ -21,6 +21,9 @@
   --color-midnight: #0B2522;
   --color-ivory: #F7F9F8;
   --color-sunrise: #F4A62A;
+  /* Amber reward accent (streak flame, freeze, battle, share highlights). */
+  --color-reward: #F4A62A;
+  --color-reward-strong: #D98F1D;
   --color-ridge: #1F8A70;
   --color-ink: #0E1F1E;
   --color-mist: #EEF3F1;

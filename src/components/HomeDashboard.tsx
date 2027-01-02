@@ -41,6 +41,17 @@ import {
   SprintBudgetSelector
 } from './home/DashboardBlueprintCards';
 import { sprintBudgetOptions, type SprintBudgetMinutes } from '../utils/dashboardBlueprint';
+import { deriveJourney, deriveTodayPlan } from '../utils/creativeBundle';
+import {
+  deriveCreativeBandEvidence,
+  deriveCreativeDailyCounts,
+  deriveCreativeWeakSkill,
+  mistakesReviewedToday,
+  openMistakeCount,
+  weakSkillPractisedToday
+} from '../utils/creativeIntegration';
+import { BandJourneyMap } from './creative/BandJourneyMap';
+import { TodaysPlan } from './creative/TodaysPlan';
 import {
   applySavedPracticeResume,
   collectSavedPracticeSessions,
@@ -282,6 +293,58 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
   }, [derivedBands.hasBaseline, scorePredictor]);
 
 
+  // Creative Bundle 1: journey + today's plan from the same real
+  // derivations as every other card — evidence labelled honestly
+  // (mock-proven only from a completed full mock overall).
+  const creative = useMemo(() => {
+    let mistakes = [] as ReturnType<typeof getMistakes>;
+    try {
+      mistakes = getMistakes();
+    } catch {
+      mistakes = [];
+    }
+    const examHistory = user?.progress?.examHistory || [];
+    const band = deriveCreativeBandEvidence({
+      examHistory,
+      diagnosticCreatedAt: normalizedDiagnostic?.createdAt ?? null,
+      currentBandEstimate: currentBandEstimate?.value ?? null
+    });
+    const { dailyDone, dailyTotal } = deriveCreativeDailyCounts(
+      sprintProgress,
+      dailyGoalMinutes
+    );
+    const weakSkill = deriveCreativeWeakSkill(derivedBands);
+    return {
+      journey: deriveJourney({
+        currentBand: band.currentBand,
+        targetBand,
+        evidence: band.evidence,
+        skillBands: derivedBands.skillBands,
+        dailyDone,
+        dailyTotal
+      }),
+      planSteps: deriveTodayPlan({
+        dailyDone,
+        dailyTotal,
+        weakSkill,
+        weakSkillPractisedToday: weakSkillPractisedToday(examHistory, weakSkill),
+        openMistakes: openMistakeCount(mistakes),
+        mistakesReviewedToday: mistakesReviewedToday(mistakes),
+        mockDoneToday: band.mockDoneToday,
+        hasMockEvidence: band.hasMockEvidence
+      })
+    };
+  }, [
+    user?.progress?.examHistory,
+    normalizedDiagnostic,
+    currentBandEstimate,
+    sprintProgress,
+    dailyGoalMinutes,
+    derivedBands,
+    targetBand,
+    vaultVersion
+  ]);
+
   // ONE canonical first move (smartSprintBrief.nextAction): the hero,
   // Up Next, Barnaby's tip, the predictor and the Daily Sprint header
   // all render this same derivation — resume beats diagnostic/sprint.
@@ -456,6 +519,23 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = React.memo(({
       {/* =====================================================================
           1.75 SCORE PREDICTOR (Diagnostic + Full Mock Estimates, Weakest Skill First)
       ===================================================================== */}
+      {/* Creative Bundle 1: Band Journey Map + Today's Plan */}
+      <FadeInSection immediate delay={0.03} y={8}>
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 items-start min-w-0">
+          <BandJourneyMap
+            journey={creative.journey}
+            diagnosticHref="/learn/diagnostic"
+            onNavigate={onNavigate}
+            className="lg:col-span-3 min-w-0"
+          />
+          <TodaysPlan
+            steps={creative.planSteps}
+            onNavigate={onNavigate}
+            className="lg:col-span-2 min-w-0"
+          />
+        </div>
+      </FadeInSection>
+
       <FadeInSection immediate delay={0.04} y={8}>
         <SmartNextActionCard
           input={smartInput}

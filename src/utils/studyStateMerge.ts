@@ -25,6 +25,7 @@ import {
   sanitizeAdaptivePreferences
 } from '../services/adaptivePreferencesStore';
 import { mergeAchievementsState, sanitizeAchievementsState } from '../services/achievementService';
+import { mergeStreakStates, sanitizeStreakState } from '../services/streakService';
 
 export type StudyStateKind =
   | 'diagnostic'
@@ -36,7 +37,8 @@ export type StudyStateKind =
   | 'achievements'
   | 'vocabProgress'
   | 'mistakeRescue'
-  | 'smartPracticeProgress';
+  | 'smartPracticeProgress'
+  | 'streakState';
 
 type Payload = Record<string, unknown>;
 
@@ -96,6 +98,8 @@ export function mergeStudyStatePayload(
       return { ...mergeVocabProgress(incoming, existing) };
     case 'mistakeRescue':
       return { ...mergeMistakeRescueState(incoming, existing) };
+    case 'streakState':
+      return { ...mergeStreakStates(sanitizeStreakState(incoming), existing) };
     case 'smartPracticeProgress':
       return {
         ...mergeSmartPracticeState(sanitizeSmartPracticeState(incoming), existing)
