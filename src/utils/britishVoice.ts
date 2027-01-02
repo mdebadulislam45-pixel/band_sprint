@@ -40,6 +40,7 @@ export interface SpeakOptions {
   accent?: string;
   regionalAccent?: BritishRegionalAccent;
   deliveryProfile?: SpeechDeliveryProfileId;
+  audioCategory?: string;
   /** Short bound before labelled device fallback (preview fast path). */
   synthesisDeadlineMs?: number;
   providerHint?: 'edge-primary';
@@ -212,6 +213,7 @@ export function speakBritish(text: string, options: SpeakOptions = {}): void {
       gender: resolvedGender,
       accent: options.accent || options.regionalAccent || speakerDef?.accent || preferredAccent,
       deliveryProfile: inferredProfile,
+      audioCategory: options.audioCategory,
       synthesisDeadlineMs: options.synthesisDeadlineMs,
       providerHint: options.providerHint,
       primeDeviceVoice: options.primeDeviceVoice,

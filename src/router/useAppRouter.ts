@@ -43,6 +43,7 @@ const ROUTE_MAP: Record<string, RouteInfo> = {
   '/learn/vocabulary': { path: '/learn/vocabulary', hub: 'learn', subpage: 'vocabulary', title: 'Vocabulary', isHub: false },
   '/learn/phrases': { path: '/learn/phrases', hub: 'learn', subpage: 'phrases', title: 'Useful phrase packs', isHub: false },
   '/learn/idioms': { path: '/learn/idioms', hub: 'learn', subpage: 'idioms', title: 'Idioms', isHub: false },
+  '/learn/synonyms': { path: '/learn/synonyms', hub: 'learn', subpage: 'synonyms', title: 'Synonyms & Paraphrase', isHub: false, keywords: 'synonym paraphrase thesaurus cambridge-style word alternatives' },
   '/learn/collocations': { path: '/learn/collocations', hub: 'learn', subpage: 'collocations', title: 'Academic Collocations', isHub: false },
   '/learn/grammar': { path: '/learn/grammar', hub: 'learn', subpage: 'grammar', title: 'Grammar', isHub: false },
   '/learn/spelling': { path: '/learn/spelling', hub: 'learn', subpage: 'spelling', title: 'Spelling', isHub: false },
@@ -124,6 +125,9 @@ const LEGACY_PAGE_KEY_MAP: Record<string, string> = {
   'vocabflashcards': '/learn/vocabulary',
   'phrases': '/learn/phrases',
   'idioms': '/learn/idioms',
+  'synonyms': '/learn/synonyms',
+  'synonym': '/learn/synonyms',
+  'paraphrase': '/learn/synonyms',
   'c1idioms': '/learn/idioms',
   'collocations': '/learn/collocations',
   'grammar': '/learn/grammar',
@@ -599,7 +603,8 @@ const ROUTE_PREFETCH_LOADERS: Record<string, RouteLoader> = {
   '/learn/coaches/partners': () => import('../components/coaches/SpeakingPartnersPanel'),
   '/learn/coaches/partners/call': () => import('../components/coaches/SpeakingPartnersPanel'),
   '/learn/vocabulary': () => import('../components/VocabDeck'),
-  '/learn/idioms': () => import('../components/pages/IdiomLabPage')
+  '/learn/idioms': () => import('../components/pages/IdiomLabPage'),
+  '/learn/synonyms': () => import('../components/pages/SynonymLabPage')
 };
 
 const prefetchedRoutes = new Set<string>();

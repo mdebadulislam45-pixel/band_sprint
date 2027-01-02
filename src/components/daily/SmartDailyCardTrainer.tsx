@@ -34,12 +34,12 @@ export interface UnifiedDailyCardItem {
   tip?: string;
   synonyms?: string[];
   exampleSentence: string;
-  kind: Extract<Sm2ItemKind, 'vocab' | 'idiom' | 'phrase'>;
+  kind: Extract<Sm2ItemKind, 'vocab' | 'idiom' | 'phrase' | 'synonym'>;
 }
 
 interface SmartDailyCardTrainerProps {
   items: UnifiedDailyCardItem[];
-  kind: Extract<Sm2ItemKind, 'vocab' | 'idiom' | 'phrase'>;
+  kind: Extract<Sm2ItemKind, 'vocab' | 'idiom' | 'phrase' | 'synonym'>;
   headingLabel: string;
   emptyLabel: string;
   masteredIds: string[];

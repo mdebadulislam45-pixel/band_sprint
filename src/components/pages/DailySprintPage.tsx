@@ -190,14 +190,16 @@ export const DailySprintPage: React.FC<DailySprintPageProps> = ({
       pools.idioms.filter((i) => sprintState.masteredIdiomIds.includes(i.id)).length +
       pools.phrases.filter((p) => sprintState.masteredPhraseIds.includes(p.id)).length +
       pools.spelling.filter((s) => sprintState.masteredSpellingIds.includes(s.id)).length +
-      pools.grammar.filter((g) => sprintState.masteredGrammarIds.includes(g.id)).length;
+      pools.grammar.filter((g) => sprintState.masteredGrammarIds.includes(g.id)).length +
+      (pools.synonyms ?? []).filter((g) => (sprintState.masteredSynonymIds ?? []).includes(g.id)).length;
 
     const total =
       pools.vocabulary.length +
       pools.idioms.length +
       pools.phrases.length +
       pools.spelling.length +
-      pools.grammar.length;
+      pools.grammar.length +
+      (pools.synonyms ?? []).length;
     const pct = total > 0 ? Math.round((done / total) * 100) : 0;
     return { done, total, pct };
   }, [pools, sprintState]);

@@ -56,7 +56,7 @@ export const DEFAULT_AUDIO_BUCKET = 'bandsprint-audio';
 
 /** Repeatable-content categories stored under clips/<category>/. */
 export const AUDIO_CACHE_CATEGORIES = [
-  'vocab', 'idiom', 'phrase', 'collocation', 'spelling', 'grammar',
+  'vocab', 'synonym', 'idiom', 'phrase', 'collocation', 'spelling', 'grammar',
   'model', 'partner', 'barnaby', 'question', 'preview', 'lexical',
   'feedback', 'general',
 ] as const;

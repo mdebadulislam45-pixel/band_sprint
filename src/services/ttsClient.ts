@@ -23,6 +23,8 @@ export interface TtsSynthesisRequest {
   recId?: string;
   contentVersion?: string;
   deliveryProfile?: string;
+  /** Supabase audio-cache category (e.g. 'synonym'); server allowlists. */
+  audioCategory?: string;
   /**
    * 'edge-primary': partner Hear/reply + studio preview fast path —
    * same Edge-first serving listening uses during Gemini quota
@@ -470,6 +472,7 @@ export async function fetchTtsAudio(
         recId: request.recId,
         contentVersion: request.contentVersion,
         deliveryProfile: request.deliveryProfile,
+        audioCategory: request.audioCategory,
         providerHint: request.providerHint
       }),
       signal: beginAttempt()

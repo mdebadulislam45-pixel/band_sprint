@@ -818,6 +818,8 @@ export interface SpeakOptions {
   recordingId?: string;
   contentVersion?: string;
   deliveryProfile?: SpeechDeliveryProfileId;
+  /** Supabase audio-cache category, e.g. 'synonym'. */
+  audioCategory?: string;
   /** Honest label for file playback (official/library recording). */
   voiceLabel?: string;
   /** Play Line inside a section player: keep the section's
@@ -1813,6 +1815,7 @@ class AudioService {
       accent?: string;
       deliveryProfile?: SpeechDeliveryProfileId;
       providerHint?: 'edge-primary';
+      audioCategory?: string;
     }
   ): TtsSynthesisRequest {
     const clean = cleanSpeechText(text);
@@ -1847,6 +1850,7 @@ class AudioService {
       recId: meta?.recordingId,
       contentVersion: meta?.contentVersion || defaultVersion,
       deliveryProfile: meta?.deliveryProfile || (isBarnaby ? 'barnaby_companion' : undefined),
+      audioCategory: meta?.audioCategory,
       providerHint: meta?.providerHint
     };
   }
@@ -2929,6 +2933,7 @@ class AudioService {
         contentVersion: options?.contentVersion,
         accent: activeAccent,
         deliveryProfile: options?.deliveryProfile,
+        audioCategory: options?.audioCategory,
         providerHint: options?.providerHint
       }
     );

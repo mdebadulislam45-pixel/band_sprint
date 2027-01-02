@@ -1,7 +1,7 @@
 export const SM2_STORAGE_KEY = 'bandsprint_sm2_scheduler_v1';
 export const SM2_UPDATED_EVENT = 'bandsprint_sm2_updated';
 
-export type Sm2ItemKind = 'spelling' | 'vocab' | 'idiom' | 'phrase' | 'confusion';
+export type Sm2ItemKind = 'spelling' | 'vocab' | 'idiom' | 'phrase' | 'confusion' | 'synonym';
 
 export interface Sm2ReviewRecord {
   id: string;

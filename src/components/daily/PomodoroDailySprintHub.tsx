@@ -81,7 +81,7 @@ import {
   shuffleOptionsWithKeys
 } from '../../utils/optionShuffle';
 
-export type DailySprintTabId = 'vocabulary' | 'idioms' | 'phrases' | 'spelling' | 'grammar';
+export type DailySprintTabId = 'vocabulary' | 'idioms' | 'phrases' | 'spelling' | 'grammar' | 'synonyms';
 
 interface PomodoroPreset {
   id: '25_5' | '15_5' | '50_10';
@@ -150,7 +150,8 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     idioms: 0,
     phrases: 0,
     spelling: 0,
-    grammar: 0
+    grammar: 0,
+    synonyms: 0
   });
   const [revealedFlashcardIds, setRevealedFlashcardIds] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -282,6 +283,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
   const activePhraseList = pools.phrases;
   const activeSpellingList = pools.spelling;
   const activeGrammarList = pools.grammar;
+  const activeSynonymList = pools.synonyms ?? [];
 
   const qLower = searchQuery.trim().toLowerCase();
 
@@ -363,6 +365,20 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     [activeGrammarList, pendingOnly, qLower, sprintState.masteredGrammarIds]
   );
 
+  const filteredSynonymList = useMemo(
+    () =>
+      activeSynonymList.filter((item) => {
+        if (pendingOnly && (sprintState.masteredSynonymIds ?? []).includes(item.id)) return false;
+        if (!qLower) return true;
+        return (
+          item.headword.toLowerCase().includes(qLower) ||
+          item.banglaMeaning.toLowerCase().includes(qLower) ||
+          item.synonyms.some((alt) => alt.word.toLowerCase().includes(qLower))
+        );
+      }),
+    [activeSynonymList, pendingOnly, qLower, sprintState.masteredSynonymIds]
+  );
+
   const vocabDoneCount = useMemo(
     () => activeVocabList.filter((item) => sprintState.masteredVocabIds.includes(item.id)).length,
     [activeVocabList, sprintState.masteredVocabIds]
@@ -387,15 +403,24 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     [activeGrammarList, sprintState.masteredGrammarIds]
   );
 
+  const synonymDoneCount = useMemo(
+    () =>
+      activeSynonymList.filter((item) =>
+        (sprintState.masteredSynonymIds ?? []).includes(item.id)
+      ).length,
+    [activeSynonymList, sprintState.masteredSynonymIds]
+  );
+
   const totalTargetsCount =
     activeVocabList.length +
     activeIdiomList.length +
     activePhraseList.length +
     activeSpellingList.length +
-    activeGrammarList.length;
+    activeGrammarList.length +
+    activeSynonymList.length;
 
   const totalDoneCount =
-    vocabDoneCount + idiomDoneCount + phraseDoneCount + spellingDoneCount + grammarDoneCount;
+    vocabDoneCount + idiomDoneCount + phraseDoneCount + spellingDoneCount + grammarDoneCount + synonymDoneCount;
 
   const overallSprintPct =
     totalTargetsCount > 0 ? Math.round((totalDoneCount / totalTargetsCount) * 100) : 0;
@@ -405,7 +430,8 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     idiomDoneCount >= activeIdiomList.length,
     phraseDoneCount >= activePhraseList.length,
     spellingDoneCount >= activeSpellingList.length,
-    grammarDoneCount >= activeGrammarList.length
+    grammarDoneCount >= activeGrammarList.length,
+    synonymDoneCount >= activeSynonymList.length
   ].filter(Boolean).length;
 
   const isMasteryExamHighlighted =
@@ -542,7 +568,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     audioManager.playUiClick('toggle');
     updateSprintState((prev) => ({ ...prev, quotaTier: tier }));
     setSpellingDrillIdx(0);
-    setCardIndexByTab({ vocabulary: 0, idioms: 0, phrases: 0, spelling: 0, grammar: 0 });
+    setCardIndexByTab({ vocabulary: 0, idioms: 0, phrases: 0, spelling: 0, grammar: 0, synonyms: 0 });
   };
 
   const handleNextCycle = () => {
@@ -553,7 +579,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
     } else {
       setInternalCycleOffset(next);
     }
-    setCardIndexByTab({ vocabulary: 0, idioms: 0, phrases: 0, spelling: 0, grammar: 0 });
+    setCardIndexByTab({ vocabulary: 0, idioms: 0, phrases: 0, spelling: 0, grammar: 0, synonyms: 0 });
     setSpellingDrillIdx(0);
     onShowToast?.(
       next === 0 ? 'Returned to today’s primary daily set.' : `Loaded Bonus Set #${next + 1}.`
@@ -566,7 +592,8 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
       | 'masteredIdiomIds'
       | 'masteredPhraseIds'
       | 'masteredSpellingIds'
-      | 'masteredGrammarIds',
+      | 'masteredGrammarIds'
+      | 'masteredSynonymIds',
     id: string
   ) => {
     audioManager.playUiClick('check');
@@ -574,8 +601,9 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
       // Vocab keeps permanent + dated today sets in sync (today counts must
       // never read the permanent union); other categories are daily-only.
       if (field === 'masteredVocabIds') return toggleMasteredVocab(prev, id);
-      const exists = prev[field].includes(id);
-      const nextList = exists ? prev[field].filter((x) => x !== id) : [...prev[field], id];
+      const current = prev[field] ?? [];
+      const exists = current.includes(id);
+      const nextList = exists ? current.filter((x) => x !== id) : [...current, id];
       return { ...prev, [field]: nextList };
     });
   };
@@ -682,6 +710,14 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
       done: grammarDoneCount,
       total: activeGrammarList.length,
       icon: PenTool
+    },
+    {
+      id: 'synonyms',
+      label: 'Synonyms',
+      banglaSub: 'সমার্থক শব্দ',
+      done: synonymDoneCount,
+      total: activeSynonymList.length,
+      icon: Sparkles
     }
   ];
 
@@ -888,7 +924,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
             )}
           </div>
           <h2 className="font-display text-lg sm:text-xl font-bold text-[#0E1F1E] dark:text-[#EEF3F1]">
-            Timed Focus &amp; 5 Daily IELTS Targets
+            Timed Focus &amp; 6 Daily IELTS Targets
           </h2>
           <p className="text-xs text-[#566664] dark:text-slate-400">
             {smartBrief.recommendedTabReason}
@@ -901,7 +937,7 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
             {pools.idioms.length} idioms · {pools.phrases.length} phrases ·{' '}
             {pools.spelling.length} spelling
             · {pools.grammar.length}{' '}
-            grammar — every item carries a Bangla meaning (<span lang="bn">বাংলা অর্থসহ</span>).
+            grammar · {activeSynonymList.length} synonyms — every item carries a Bangla meaning (<span lang="bn">বাংলা অর্থসহ</span>).
           </p>
         </div>
 
@@ -1444,6 +1480,37 @@ export const PomodoroDailySprintHub: React.FC<PomodoroDailySprintHubProps> = ({
           onMarkMastered={(id) => {
             if (!sprintState.masteredPhraseIds.includes(id)) {
               toggleItemMastered('masteredPhraseIds', id);
+            }
+          }}
+          onSpeakEnglish={speakEnglishTerm}
+          onSpeakBangla={speakBanglaCue}
+          onShowToast={onShowToast}
+        />
+      )}
+
+      {/* TAB: DAILY SYNONYMS (10/day paraphrase trainer) */}
+      {activeTab === 'synonyms' && (
+        <SmartDailyCardTrainer
+          testId="sprint-panel-synonyms"
+          kind="synonym"
+          headingLabel="Synonym group"
+          emptyLabel="No matching synonym groups left under your current filter."
+          items={filteredSynonymList.map((item) => ({
+            id: item.id,
+            term: item.headword,
+            metaLabel: `${item.cefr} · ${item.bandUsefulness} · ${item.topic}`,
+            banglaMeaning: item.banglaMeaning,
+            definition: item.synonyms.map((alt) => `${alt.word} (${alt.nuance})`).join(' · '),
+            synonyms: item.synonyms.map((alt) => alt.word),
+            tip: item.trap,
+            exampleSentence: item.example,
+            kind: 'synonym' as const,
+          }))}
+          masteredIds={sprintState.masteredSynonymIds ?? []}
+          onToggleMastered={(id) => toggleItemMastered('masteredSynonymIds', id)}
+          onMarkMastered={(id) => {
+            if (!(sprintState.masteredSynonymIds ?? []).includes(id)) {
+              toggleItemMastered('masteredSynonymIds', id);
             }
           }}
           onSpeakEnglish={speakEnglishTerm}

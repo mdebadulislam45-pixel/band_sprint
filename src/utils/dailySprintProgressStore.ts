@@ -12,14 +12,14 @@ export type SprintQuotaTier = 'standard' | 'light';
  * "30-50 range") were hard-coded separately and disagreed (grammar
  * omitted from labels, spelling shown as a range). */
 export const DAILY_QUOTA_COUNTS: Record<SprintQuotaTier, {
-  vocabulary: number; idioms: number; phrases: number; spelling: number; grammar: number; total: number;
+  vocabulary: number; idioms: number; phrases: number; spelling: number; grammar: number; synonyms: number; total: number;
 }> = {
-  standard: { vocabulary: 20, idioms: 10, phrases: 10, spelling: 40, grammar: 6, total: 86 },
-  light: { vocabulary: 10, idioms: 5, phrases: 5, spelling: 20, grammar: 4, total: 44 }
+  standard: { vocabulary: 20, idioms: 10, phrases: 10, spelling: 40, grammar: 6, synonyms: 10, total: 96 },
+  light: { vocabulary: 10, idioms: 5, phrases: 5, spelling: 20, grammar: 4, synonyms: 10, total: 54 }
 };
 export function dailyQuotaLabel(tier: SprintQuotaTier): string {
   const c = DAILY_QUOTA_COUNTS[tier];
-  return `${c.vocabulary}/${c.idioms}/${c.phrases}/${c.spelling}/${c.grammar}`;
+  return `${c.vocabulary}/${c.idioms}/${c.phrases}/${c.spelling}/${c.grammar}/${c.synonyms}`;
 }
 
 /** Permanent mastered-vocab union cap — one value for load, rollover and merge.
@@ -74,6 +74,8 @@ export interface DailySprintProgressState {
   masteredPhraseIds: string[];
   masteredSpellingIds: string[];
   masteredGrammarIds: string[];
+  /** Today's mastered synonym-group ids (exactly 10/day quota). */
+  masteredSynonymIds: string[];
   reviewQueueIds: string[];
   reviewSchedule: Record<string, ReviewScheduleEntry>;
   lastExamSummary: DailyMasteryExamCompactSummary | null;
@@ -279,6 +281,7 @@ export function createDefaultDailySprintProgress(
     masteredPhraseIds: [],
     masteredSpellingIds: [],
     masteredGrammarIds: [],
+    masteredSynonymIds: [],
     reviewQueueIds: [],
     reviewSchedule: {},
     lastExamSummary: null
@@ -380,6 +383,7 @@ export function sanitizeDailySprintProgress(raw: unknown): DailySprintProgressSt
     masteredPhraseIds: sanitizeIdArray(r.masteredPhraseIds, 50),
     masteredSpellingIds: sanitizeIdArray(r.masteredSpellingIds, 100),
     masteredGrammarIds: sanitizeIdArray(r.masteredGrammarIds, 50),
+    masteredSynonymIds: sanitizeIdArray(r.masteredSynonymIds, 50),
     reviewQueueIds,
     reviewSchedule,
     lastExamSummary: examForToday
@@ -500,6 +504,7 @@ export function mergeDailySprintProgress(
     masteredPhraseIds: unionIds(remote.masteredPhraseIds, local.masteredPhraseIds, 50),
     masteredSpellingIds: unionIds(remote.masteredSpellingIds, local.masteredSpellingIds, 100),
     masteredGrammarIds: unionIds(remote.masteredGrammarIds, local.masteredGrammarIds, 50),
+    masteredSynonymIds: unionIds(remote.masteredSynonymIds ?? [], local.masteredSynonymIds ?? [], 50),
     reviewQueueIds: mergedQueueIds,
     reviewSchedule: mergedSchedule,
     lastExamSummary: mergedExam
@@ -549,6 +554,7 @@ export interface DailySprintTodayCounts {
   phrases: number;
   spelling: number;
   grammar: number;
+  synonyms: number;
   /** Sum of the per-category counts, each capped at its own quota. */
   doneTotal: number;
   quotaTotal: number;
@@ -575,13 +581,14 @@ export function deriveDailySprintTodayCounts(
     idioms: capped(clean.masteredIdiomIds, quota.idioms),
     phrases: capped(clean.masteredPhraseIds, quota.phrases),
     spelling: capped(clean.masteredSpellingIds, quota.spelling),
-    grammar: capped(clean.masteredGrammarIds, quota.grammar)
+    grammar: capped(clean.masteredGrammarIds, quota.grammar),
+    synonyms: capped(clean.masteredSynonymIds ?? [], quota.synonyms)
   };
   const focusGoal = Math.max(15, Math.floor(Number(dailyGoalMinutes) || 0));
   return {
     ...counts,
     doneTotal:
-      counts.vocabulary + counts.idioms + counts.phrases + counts.spelling + counts.grammar,
+      counts.vocabulary + counts.idioms + counts.phrases + counts.spelling + counts.grammar + counts.synonyms,
     quotaTotal: quota.total,
     focusMinutes: clean.pomodoroFocusMinutesLogged,
     planParts: [
@@ -590,6 +597,7 @@ export function deriveDailySprintTodayCounts(
       { done: counts.phrases, total: quota.phrases },
       { done: counts.spelling, total: quota.spelling },
       { done: counts.grammar, total: quota.grammar },
+      { done: counts.synonyms, total: quota.synonyms },
       { done: clean.pomodoroFocusMinutesLogged, total: focusGoal }
     ]
   };
@@ -629,6 +637,19 @@ export function markVocabMasteredToday(
     masteredVocabIds: Array.from(new Set([...clean.masteredVocabIds, ...ids])),
     masteredTodayIds: Array.from(new Set([...clean.masteredTodayIds, ...ids])),
     masteredTodayDateKey: getTodayDateKey()
+  };
+}
+
+/** Toggles one synonym group's mastered-today state. */
+export function toggleMasteredSynonym(
+  state: DailySprintProgressState,
+  id: string
+): DailySprintProgressState {
+  const clean = sanitizeDailySprintProgress(state);
+  const ids = clean.masteredSynonymIds ?? [];
+  return {
+    ...clean,
+    masteredSynonymIds: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]
   };
 }
 

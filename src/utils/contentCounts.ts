@@ -34,3 +34,7 @@ export const SPELLING_TRAP_COUNT = 2109;
 
 /** Listening-words spelling entries shipped (918, not 1,200). */
 export const LISTENING_SPELLING_COUNT = 918;
+
+/** Synonym groups shipped (IELTS_SYNONYM_GROUPS in data/synonymBank,
+ *  asserted equal in synonymBank20270102.test.ts). */
+export const SYNONYM_GROUP_COUNT = 620;

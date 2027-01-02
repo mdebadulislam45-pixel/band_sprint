@@ -27,7 +27,8 @@ import {
   SPELLING_TRAP_COUNT,
   VOCAB_ITEM_COUNT,
   IDIOM_LAB_COUNT,
-  USEFUL_PHRASE_COUNT
+  USEFUL_PHRASE_COUNT,
+  SYNONYM_GROUP_COUNT
 } from '../../utils/contentCounts';
 import { QuestionTypeBanglaGuide } from '../learn/QuestionTypeBanglaGuide';
 import { BilingualTipsAndTricksPanel } from '../learn/BilingualTipsAndTricksPanel';
@@ -82,7 +83,7 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       path: '/learn/daily-sprint',
       title: 'Pomodoro & Daily Sprint',
       shortName: 'Daily Sprint',
-      description: 'Timed Pomodoro sprints: 4 daily ring tasks fed by 5 quota pools (Vocab 20 · Idioms 10 · Phrases 10 · Spelling 40 · Grammar 6 standard) with Bangla meanings + Mastery Exam.',
+      description: 'Timed Pomodoro sprints: daily quota pools (Vocab 20 · Idioms 10 · Phrases 10 · Spelling 40 · Grammar 6 · Synonyms 10 standard) with Bangla meanings + Mastery Exam.',
       icon: Target,
       meta: 'বাংলা + Exam'
     },
@@ -121,6 +122,15 @@ export const LearnPage: React.FC<LearnPageProps> = ({ onNavigate }) => {
       description: 'Natural English idiomatic expressions for Speaking Parts 2 & 3. Some also appear in the Vocabulary deck — counts overlap.',
       icon: Lightbulb,
       meta: `${IDIOM_LAB_COUNT} idioms · B1–C2`
+    },
+    {
+      id: 'synonyms',
+      path: '/learn/synonyms',
+      title: 'Synonyms & Paraphrase',
+      shortName: 'Synonyms',
+      description: 'IELTS paraphrase groups with nuance, register, Bangla meanings and false-synonym traps. Daily Sprint: 10 every day.',
+      icon: Sparkles,
+      meta: `${SYNONYM_GROUP_COUNT} groups · 10/day`
     },
     {
       id: 'collocations',

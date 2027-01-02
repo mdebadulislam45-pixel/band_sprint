@@ -46,6 +46,7 @@ export interface LexicalPlayOptions {
   accent?: string;
   gender?: 'male' | 'female';
   deliveryProfile?: SpeakOptions['deliveryProfile'];
+  audioCategory?: string;
   synthesisDeadlineMs?: number;
   providerHint?: 'edge-primary';
   /**
@@ -169,6 +170,7 @@ export function useLexicalVoice() {
         gender: options.gender,
         synthesisDeadlineMs: options.synthesisDeadlineMs,
         providerHint: options.providerHint,
+        audioCategory: options.audioCategory,
         primeDeviceVoice: true,
         deliveryProfile:
           options.deliveryProfile ||

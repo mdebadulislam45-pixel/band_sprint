@@ -25,6 +25,7 @@ import {
   normalizeLexicalTerm
 } from '../data/lexicalExpansion';
 import { getDailyRotationSlice, getDhakaDateKey } from './dailySprintRotation';
+import { IELTS_SYNONYM_GROUPS, SynonymGroup } from '../data/synonymBank';
 export { computeSmartSprintBrief } from './smartSprintBrief';
 export type { SmartSprintBrief, SmartSprintTabId } from './smartSprintBrief';
 import { C1_IDIOMS_AND_PHRASES } from '../data/c1IdiomsAndPhrasesData';
@@ -57,6 +58,7 @@ export interface DailySprintRotatedPools {
   phrases: DailySprintPhraseItem[];
   spelling: DailySprintSpellingItem[];
   grammar: DailySprintGrammarRule[];
+  synonyms: SynonymGroup[];
   speakingCards: DailySpeakingConfidenceCard[];
   adaptivePath: AdaptivePathSummary;
 }
@@ -400,6 +402,7 @@ export function getRotatedDailySprintPools(
   const phraseCount = quota.phrases;
   const spellingCount = quota.spelling;
   const grammarCount = quota.grammar;
+  const synonymCount = quota.synonyms;
 
   const userId = adaptiveOptions?.userId ?? null;
   const dayOffset = Math.max(0, Math.trunc(manualCycleOffset));
@@ -468,6 +471,7 @@ export function getRotatedDailySprintPools(
     phrases: slice(phrasePool, phraseCount, 'phrases'),
     spelling: slice(spellingPool, spellingCount, 'spelling'),
     grammar: prioritizedGrammar.items,
+    synonyms: slice(IELTS_SYNONYM_GROUPS, synonymCount, 'synonyms'),
     // One fresh cue card per day (pool of 4): showing all four daily was
     // the most visible repeat in the Speaking tab.
     speakingCards: slice(DAILY_SPEAKING_CONFIDENCE_CARDS, 1, 'speakingCards'),
